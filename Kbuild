@@ -3,4 +3,5 @@
 CONFIG_BUILD_VENDORSI := true
 
 # auto-detect subdirs
-obj-y +=msm/
+# Disabled compilation for synx-core - only synx-kernel should compile
+# obj-y +=msm/

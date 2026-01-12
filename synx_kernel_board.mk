@@ -1,13 +1,14 @@
 # Build synx kernel driver
 
+# Disabled to prevent compilation - only synx-kernel should compile
 TARGET_SYNX_ENABLE := false
-ifeq ($(TARGET_KERNEL_DLKM_DISABLE),true)
-	ifeq ($(TARGET_KERNEL_DLKM_SYNX_OVERRIDE),true)
-		TARGET_SYNX_ENABLE := true
-	endif
-else
-TARGET_SYNX_ENABLE := true
-endif
+# ifeq ($(TARGET_KERNEL_DLKM_DISABLE),true)
+# 	ifeq ($(TARGET_KERNEL_DLKM_SYNX_OVERRIDE),true)
+# 		TARGET_SYNX_ENABLE := true
+# 	endif
+# else
+# TARGET_SYNX_ENABLE := true
+# endif
 
 #
 ifeq ($(TARGET_SYNX_ENABLE), true)

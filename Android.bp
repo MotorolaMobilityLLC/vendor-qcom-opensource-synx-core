@@ -1,5 +1,6 @@
-cc_library_headers {
-    name: "qti_synx_kernel_headers",
-    export_include_dirs: ["include/uapi/synx/media"],
-    vendor_available: true
-}
+// Disabled to prevent compilation - only synx-kernel should compile
+// cc_library_headers {
+//     name: "qti_synx_kernel_headers",
+//     export_include_dirs: ["include/uapi/synx/media"],
+//     vendor_available: true
+// }
