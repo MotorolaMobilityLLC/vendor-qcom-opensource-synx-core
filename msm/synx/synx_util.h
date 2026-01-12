@@ -9,8 +9,9 @@
 
 #include "synx_api.h"
 #include "synx_private.h"
+#include "synx_internal.h"
 
-extern struct synx_device *synx_dev;
+extern struct synx_implementation *synx_impl_dev;
 extern struct ratelimit_state synx_ratelimit_state;
 
 u32 __fence_state(struct dma_fence *fence, bool locked);

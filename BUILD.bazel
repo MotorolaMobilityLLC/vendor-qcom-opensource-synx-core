@@ -1,52 +1,49 @@
-# Disabled to prevent compilation - only synx-kernel should compile
-# package(
-#     default_visibility = [
-#         "//visibility:public",
-#     ],
-# )
+package(
+    default_visibility = [
+        "//visibility:public",
+    ],
+)
 
-# load("//build/kernel/kleaf:kernel.bzl", "ddk_headers")
+load("//build/kernel/kleaf:kernel.bzl", "ddk_headers")
 
-# driver_header_globs = [
-#     "include/uapi/synx/**/*.h",
-#     "include/uapi/synx/media/**/*.h",
-#     "msm/synx/**/*.h",
-# ]
+driver_header_globs = [
+    "msm/synx/**/*.h",
+    "msm/test/**/*.h",
+]
 
-# ddk_headers(
-#     name = "synx_headers",
-#     hdrs = glob(driver_header_globs),
-#     includes = [
-#         "include/uapi/synx",
-#         "include/uapi/synx/media",
-#         "msm/synx",
-#     ],
-# )
+ddk_headers(
+    name = "synx_impl_headers",
+    hdrs = glob(driver_header_globs),
+    includes = [
+        "msm/synx",
+        "msm/test",
+    ],
+)
 
-# load(":pineapple.bzl", "define_pineapple")
+load(":pineapple.bzl", "define_pineapple")
 
-# define_pineapple()
+define_pineapple()
 
-# load(":niobe.bzl", "define_niobe")
+load(":niobe.bzl", "define_niobe")
 
-# define_niobe()
+define_niobe()
 
-# load(":sun.bzl", "define_sun")
+load(":sun.bzl", "define_sun")
 
-# define_sun()
+define_sun()
 
-# load(":canoe.bzl", "define_canoe")
+load(":canoe.bzl", "define_canoe")
 
-# define_canoe()
+define_canoe()
 
-# load(":seraph.bzl", "define_seraph")
+load(":seraph.bzl", "define_seraph")
 
-# define_seraph()
+define_seraph()
 
-# load(":art.bzl", "define_art")
+load(":art.bzl", "define_art")
 
-# define_art()
+define_art()
 
-# load(":autogvm.bzl", "define_autogvm")
+load(":autogvm.bzl", "define_autogvm")
 
-# define_autogvm()
+define_autogvm()

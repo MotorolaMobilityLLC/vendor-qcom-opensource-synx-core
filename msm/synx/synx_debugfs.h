@@ -10,22 +10,10 @@
 #include <linux/debugfs.h>
 #include <linux/delay.h>
 
+#include "synx_compat_debug.h"
 #include "synx_private.h"
 
 #define STATE_NAME_SPACE (4)
-
-enum synx_debug_level {
-	SYNX_ERR  = 0x0001,
-	SYNX_WARN = 0x0002,
-	SYNX_INFO = 0x0004,
-	SYNX_DBG  = 0x0008,
-	SYNX_VERB = 0x0010,
-	SYNX_IPCL = 0x0020,
-	SYNX_GSM  = 0x0040,
-	SYNX_MEM  = 0x0080,
-	SYNX_ALL  = SYNX_ERR | SYNX_WARN | SYNX_INFO |
-				SYNX_DBG | SYNX_IPCL | SYNX_GSM  | SYNX_MEM,
-};
 
 enum synx_columns_level {
 	NAME_COLUMN         = 0x00000001,
@@ -54,51 +42,8 @@ enum synx_columns_level {
 	ERROR_CODES         = 0x00008000,
 };
 
-#ifndef SYNX_DBG_LABEL
-#define SYNX_DBG_LABEL "synx"
-#endif
-
-#define SYNX_DBG_TAG SYNX_DBG_LABEL ": %4s: "
-
-extern int synx_debug;
 extern u32 lower_handle_id, upper_handle_id;
 extern long synx_columns;
-
-/* Used for accessing synx_test ioctl nodes*/
-extern const struct file_operations synx_test_fops;
-
-static inline char *synx_debug_str(int level)
-{
-	switch (level) {
-	case SYNX_ERR:
-		return "err";
-	case SYNX_WARN:
-		return "warn";
-	case SYNX_INFO:
-		return "info";
-	case SYNX_DBG:
-		return "dbg";
-	case SYNX_VERB:
-		return "verb";
-	case SYNX_IPCL:
-		return "ipcl";
-	case SYNX_GSM:
-		return "gmem";
-	case SYNX_MEM:
-		return "mem";
-	default:
-		return "???";
-	}
-}
-
-#define dprintk(__level, __fmt, arg...)                 \
-	do {                                                \
-		if (synx_debug & __level) {                     \
-			pr_info(SYNX_DBG_TAG "%s: %d: "  __fmt,     \
-				synx_debug_str(__level), __func__,      \
-				__LINE__, ## arg);                      \
-		}                                               \
-	} while (0)
 
 #define SYNX_CONSOLE_LOG(__cur, __end,                  \
 		__fmt_string, arg...)                           \
@@ -133,13 +78,13 @@ static inline char *synx_debug_str(int level)
  *
  * @param dev : Pointer to synx device structure
  */
-struct dentry *synx_init_debugfs_dir(struct synx_device *dev);
+struct dentry *synx_init_debugfs_dir(struct synx_implementation *dev);
 
 /**
- * synx_remove_debugfs_dir - Removes debugfs
+ * synx_remove_debugfs_dir - Remove debugfs directory
  *
- * @param dev : Pointer to synx device structure
+ * @param dev : Pointer to synx implementation
  */
-void synx_remove_debugfs_dir(struct synx_device *dev);
+void synx_remove_debugfs_dir(struct synx_implementation *dev);
 
 #endif /* __SYNX_DEBUGFS_H__ */

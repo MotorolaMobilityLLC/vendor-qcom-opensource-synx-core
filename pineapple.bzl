@@ -1,16 +1,16 @@
-load(":synx_modules.bzl", "synx_modules")
-load(":synx_module_build.bzl", "define_consolidate_perf_modules")
+load(":synx_core_modules.bzl", "synx_core_modules")
+load(":synx_core_module_build.bzl", "define_consolidate_perf_modules")
 
 def define_pineapple():
     define_consolidate_perf_modules(
         target = "pineapple",
-        registry = synx_modules,
+        registry = synx_core_modules,
         modules = [
-            "synx-driver",
+            "synx-impl",
             "ipclite",
             "ipclite_test",
         ],
         config_options = [
-            "TARGET_SYNX_ENABLE",
+            "CONFIG_SYNX_IMPL",
         ],
     )

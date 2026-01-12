@@ -17,11 +17,10 @@
 
 #include "synx_api.h"
 #include "synx_global.h"
+#include "synx_internal.h"
 
 #define SYNX_MAX_OBJS               SYNX_GLOBAL_MAX_OBJS
 
-#define SYNX_NAME                   "synx"
-#define SYNX_DEVICE_NAME            "synx_device"
 #define SYNX_WQ_CB_NAME             "hiprio_synx_cb_queue"
 #define SYNX_WQ_CB_THREADS          4
 #define SYNX_WQ_CLEANUP_NAME        "hiprio_synx_cleanup_queue"
@@ -49,10 +48,6 @@
 
 #define IS_HW_FENCE(hw_fence) (hw_fence & SYNX_HW_FENCE_HANDLE_FLAG)
 
-enum synx_queue_mem_type {
-	SYNX_MEM_DEFAULT = 0x00,
-	SYNX_MEM_MAX,
-};
 
 struct synx_bind_desc {
 	struct synx_external_desc_v2 external_desc;
@@ -188,7 +183,7 @@ struct synx_coredata {
 };
 
 struct synx_client;
-struct synx_device;
+struct synx_implementation;
 
 struct synx_handle_coredata {
 	struct synx_client *client;
@@ -204,7 +199,7 @@ struct synx_handle_coredata {
 struct synx_client {
 	struct synx_session session;
 	bool active;
-	struct synx_device *device;
+	struct synx_implementation *device;
 	char name[SYNX_OBJ_NAME_LEN];
 	u64 id;
 	u64 dma_context;
@@ -241,10 +236,7 @@ struct synx_ssr {
 	struct notifier_block nb;
 };
 
-struct synx_device {
-	struct cdev cdev;
-	dev_t dev;
-	struct class *class;
+struct synx_implementation {
 	struct synx_native *native;
 	struct workqueue_struct *wq_cb;
 	struct workqueue_struct *wq_cleanup;
@@ -258,9 +250,6 @@ struct synx_device {
 	struct synx_ssr adsp_ssr;
 #endif
 };
-
-extern struct synx_ops synx_hwfence_ops;
-extern struct synx_ops synx_internal_ops;
 
 int synx_signal_core(struct synx_coredata *synx_obj,
 	u32 status,

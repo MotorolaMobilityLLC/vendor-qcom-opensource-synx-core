@@ -8,34 +8,10 @@
 
 #include "synx_err.h"
 #include "ipclite_client.h"
+#include "synx_internal.h"
 
 #include <synx_header.h>
 
-/**
- * enum synx_core_id - Synx core IDs
- *
- * SYNX_CORE_APSS     : APSS core
- * SYNX_CORE_NSP      : NSP core
- * SYNX_CORE_EVA      : EVA core
- * SYNX_CORE_IRIS     : IRIS core
- * SYNX_CORE_ICP      : ICP core
- * SYNX_CORE_SOCCP    : SoCCP core
- * SYNX_CORE_ICP1     : OFE ICP core
- * SYNX_CORE_GMU      : GMU core
- * SYNX_CORE_ADSP     : ADSP (LPASS) core
- */
-enum synx_core_id {
-	SYNX_CORE_APSS = 0,
-	SYNX_CORE_NSP,
-	SYNX_CORE_EVA,
-	SYNX_CORE_IRIS,
-	SYNX_CORE_ICP,
-	SYNX_CORE_SOCCP,
-	SYNX_CORE_ICP1,
-	SYNX_CORE_GMU,
-	SYNX_CORE_ADSP,
-	SYNX_CORE_MAX,
-};
 
 /* synx handle encoding */
 #define SYNX_HANDLE_INDEX_BITS         16
@@ -124,6 +100,13 @@ struct synx_shared_mem {
 // Forward declaring this structure which will be found in synx_interop.h
 struct synx_hwfence_interops;
 
+/**
+ * synx_is_valid_idx - Check if index is valid
+ *
+ * @param idx : Index to validate
+ *
+ * @return true if valid, false otherwise
+ */
 static inline bool synx_is_valid_idx(u32 idx)
 {
 	if (idx != 0 && idx < SYNX_GLOBAL_MAX_OBJS)

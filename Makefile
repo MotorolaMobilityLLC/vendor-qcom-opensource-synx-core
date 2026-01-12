@@ -1,12 +1,13 @@
-# Disabled to prevent compilation - only synx-kernel should compile
-# KBUILD_OPTIONS+= SYNX_ROOT=$(KERNEL_SRC)/$(M)
+# SPDX-License-Identifier: GPL-2.0-only
 
-# all:
-# 	$(MAKE) -C $(KERNEL_SRC) M=$(M) modules $(KBUILD_OPTIONS)
-# modules_install:
-# 	$(MAKE) M=$(M) -C $(KERNEL_SRC) modules_install
-# %:
-# 	$(MAKE) -C $(KERNEL_SRC) M=$(M) $@ $(KBUILD_OPTIONS)
-# clean:
-# 	rm -f *.o *.ko *.mod.c *.mod.o *~ .*.cmd Module.symvers
-# 	rm -rf .tmp_versions
+KBUILD_OPTIONS+= SYNX_IMPL_ROOT=$(KERNEL_SRC)/$(M)
+
+all:
+	$(MAKE) -C $(KERNEL_SRC) M=$(M) modules $(KBUILD_OPTIONS)
+modules_install:
+	$(MAKE) M=$(M) -C $(KERNEL_SRC) modules_install
+%:
+	$(MAKE) -C $(KERNEL_SRC) M=$(M) $@ $(KBUILD_OPTIONS)
+clean:
+	rm -f *.o *.ko *.mod.c *.mod.o *~ .*.cmd Module.symvers
+	rm -rf .tmp_versions

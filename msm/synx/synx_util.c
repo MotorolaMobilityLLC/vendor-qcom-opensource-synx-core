@@ -141,7 +141,7 @@ free:
 			synx_util_global_idx(*params->h_synx));
 	else
 		clear_bit(synx_util_global_idx(*params->h_synx),
-			synx_dev->native->bitmap);
+			synx_impl_dev->native->bitmap);
 
 	return rc;
 }
@@ -414,7 +414,7 @@ free:
 			synx_util_global_idx(*params->h_merged_obj));
 	else
 		clear_bit(synx_util_global_idx(*params->h_merged_obj),
-			synx_dev->native->bitmap);
+			synx_impl_dev->native->bitmap);
 	return rc;
 }
 
@@ -512,7 +512,7 @@ void synx_util_object_destroy(struct synx_coredata *synx_obj)
 
 		synx_cb->status = SYNX_STATE_SIGNALED_CANCEL;
 		list_del_init(&synx_cb->node);
-		queue_work(synx_dev->wq_cb,
+		queue_work(synx_impl_dev->wq_cb,
 			&synx_cb->cb_dispatch);
 		dprintk(SYNX_VERB, "dispatched callback for fence %pKn", synx_obj->fence);
 	}
@@ -688,7 +688,7 @@ int synx_alloc_local_handle(u32 *new_synx)
 {
 	u32 idx;
 
-	idx = synx_util_get_free_handle(synx_dev->native->bitmap,
+	idx = synx_util_get_free_handle(synx_impl_dev->native->bitmap,
 		SYNX_MAX_OBJS);
 	if (idx >= SYNX_MAX_OBJS)
 		return -SYNX_NOMEM;
@@ -1123,56 +1123,56 @@ struct synx_map_entry *synx_util_insert_to_map(
 	map_entry->key = h_synx;
 
 	if (synx_util_is_global_handle(h_synx)) {
-		spin_lock_bh(&synx_dev->native->global_map_lock);
-		hash_for_each_possible(synx_dev->native->global_map,
+		spin_lock_bh(&synx_impl_dev->native->global_map_lock);
+		hash_for_each_possible(synx_impl_dev->native->global_map,
 			curr, node, h_synx) {
 			if (curr->key == h_synx && map_entry_can_exist) {
 				kref_get(&curr->refcount);
 				synx_util_put_object(synx_obj);
 				kfree(map_entry);
-				spin_unlock_bh(&synx_dev->native->global_map_lock);
+				spin_unlock_bh(&synx_impl_dev->native->global_map_lock);
 				dprintk(SYNX_MEM,
 					"map entry %pK already found h_synx %u\n",
 					curr, h_synx);
 				return curr;
 			} else if (curr->key == h_synx && !map_entry_can_exist) {
 				kfree(map_entry);
-				spin_unlock_bh(&synx_dev->native->global_map_lock);
+				spin_unlock_bh(&synx_impl_dev->native->global_map_lock);
 				dprintk(SYNX_ERR, "map entry %pK already exists h_synx %u\n",
 						curr, h_synx);
 				return ERR_PTR(-SYNX_INVALID);
 			}
 		}
-		hash_add(synx_dev->native->global_map,
+		hash_add(synx_impl_dev->native->global_map,
 			&map_entry->node, h_synx);
-		spin_unlock_bh(&synx_dev->native->global_map_lock);
+		spin_unlock_bh(&synx_impl_dev->native->global_map_lock);
 		dprintk(SYNX_MEM,
 			"added handle %u to global map %pK\n",
 			h_synx, map_entry);
 	} else {
-		spin_lock_bh(&synx_dev->native->local_map_lock);
-		hash_for_each_possible(synx_dev->native->local_map,
+		spin_lock_bh(&synx_impl_dev->native->local_map_lock);
+		hash_for_each_possible(synx_impl_dev->native->local_map,
 			curr, node, h_synx) {
 			if (curr->key == h_synx && map_entry_can_exist) {
 				kref_get(&curr->refcount);
 				synx_util_put_object(synx_obj);
 				kfree(map_entry);
-				spin_unlock_bh(&synx_dev->native->local_map_lock);
+				spin_unlock_bh(&synx_impl_dev->native->local_map_lock);
 				dprintk(SYNX_MEM,
 					"map entry %pK already found: h_synx %u\n",
 					curr, h_synx);
 				return curr;
 			} else if (curr->key == h_synx && !map_entry_can_exist) {
 				kfree(map_entry);
-				spin_unlock_bh(&synx_dev->native->local_map_lock);
+				spin_unlock_bh(&synx_impl_dev->native->local_map_lock);
 				dprintk(SYNX_ERR, "map entry %pK already exists h_synx %u\n",
 						curr, h_synx);
 				return ERR_PTR(-SYNX_INVALID);
 			}
 		}
-		hash_add(synx_dev->native->local_map,
+		hash_add(synx_impl_dev->native->local_map,
 			&map_entry->node, h_synx);
-		spin_unlock_bh(&synx_dev->native->local_map_lock);
+		spin_unlock_bh(&synx_impl_dev->native->local_map_lock);
 		dprintk(SYNX_MEM,
 			"added handle %u to local map %pK\n",
 			h_synx, map_entry);
@@ -1192,8 +1192,8 @@ struct synx_map_entry *synx_util_get_map_entry(u32 h_synx)
 	}
 
 	if (synx_util_is_global_handle(h_synx)) {
-		spin_lock_bh(&synx_dev->native->global_map_lock);
-		hash_for_each_possible(synx_dev->native->global_map,
+		spin_lock_bh(&synx_impl_dev->native->global_map_lock);
+		hash_for_each_possible(synx_impl_dev->native->global_map,
 			curr, node, h_synx) {
 			if (curr->key == h_synx) {
 				kref_get(&curr->refcount);
@@ -1201,10 +1201,10 @@ struct synx_map_entry *synx_util_get_map_entry(u32 h_synx)
 				break;
 			}
 		}
-		spin_unlock_bh(&synx_dev->native->global_map_lock);
+		spin_unlock_bh(&synx_impl_dev->native->global_map_lock);
 	} else {
-		spin_lock_bh(&synx_dev->native->local_map_lock);
-		hash_for_each_possible(synx_dev->native->local_map,
+		spin_lock_bh(&synx_impl_dev->native->local_map_lock);
+		hash_for_each_possible(synx_impl_dev->native->local_map,
 			curr, node, h_synx) {
 			if (curr->key == h_synx) {
 				kref_get(&curr->refcount);
@@ -1212,7 +1212,7 @@ struct synx_map_entry *synx_util_get_map_entry(u32 h_synx)
 				break;
 			}
 		}
-		spin_unlock_bh(&synx_dev->native->local_map_lock);
+		spin_unlock_bh(&synx_impl_dev->native->local_map_lock);
 	}
 
 	/* should we allocate if entry not found? */
@@ -1314,7 +1314,7 @@ static void synx_util_destroy_map_entry_worker(
 
 	if (!synx_util_is_global_handle(map_entry->key))
 		clear_bit(synx_util_global_idx(map_entry->key),
-			synx_dev->native->bitmap);
+			synx_impl_dev->native->bitmap);
 	dprintk(SYNX_VERB, "map entry for %u destroyed %pK\n",
 		map_entry->key, map_entry);
 	kfree(map_entry);
@@ -1329,7 +1329,7 @@ void synx_util_destroy_map_entry(struct kref *kref)
 	dprintk(SYNX_MEM, "map entry for %u removed %pK\n",
 		map_entry->key, map_entry);
 	INIT_WORK(&map_entry->dispatch, synx_util_destroy_map_entry_worker);
-	queue_work(synx_dev->wq_cleanup, &map_entry->dispatch);
+	queue_work(synx_impl_dev->wq_cleanup, &map_entry->dispatch);
 }
 
 void synx_util_release_map_entry(struct synx_map_entry *map_entry)
@@ -1340,9 +1340,9 @@ void synx_util_release_map_entry(struct synx_map_entry *map_entry)
 		return;
 
 	if (synx_util_is_global_handle(map_entry->key))
-		lock = &synx_dev->native->global_map_lock;
+		lock = &synx_impl_dev->native->global_map_lock;
 	else
-		lock = &synx_dev->native->local_map_lock;
+		lock = &synx_impl_dev->native->local_map_lock;
 
 	spin_lock_bh(lock);
 	kref_put(&map_entry->refcount,
@@ -1373,7 +1373,7 @@ void synx_util_destroy_handle(struct kref *kref)
 	dprintk(SYNX_MEM, "[sess :%llu] handle %u removed %pK\n",
 		synx_data->client->id, synx_data->key, synx_data);
 	INIT_WORK(&synx_data->dispatch, synx_util_destroy_handle_worker);
-	queue_work(synx_dev->wq_cleanup, &synx_data->dispatch);
+	queue_work(synx_impl_dev->wq_cleanup, &synx_data->dispatch);
 }
 
 void synx_util_release_handle(struct synx_handle_coredata *synx_data)
@@ -1404,13 +1404,13 @@ struct bind_operations *synx_util_get_bind_ops(u32 type)
 	if (!synx_util_is_valid_bind_type(type))
 		return NULL;
 
-	mutex_lock(&synx_dev->vtbl_lock);
-	client_ops = &synx_dev->bind_vtbl[type];
+	mutex_lock(&synx_impl_dev->vtbl_lock);
+	client_ops = &synx_impl_dev->bind_vtbl[type];
 	if (!client_ops->valid) {
-		mutex_unlock(&synx_dev->vtbl_lock);
+		mutex_unlock(&synx_impl_dev->vtbl_lock);
 		return NULL;
 	}
-	mutex_unlock(&synx_dev->vtbl_lock);
+	mutex_unlock(&synx_impl_dev->vtbl_lock);
 
 	return &client_ops->ops;
 }
@@ -1489,6 +1489,7 @@ void synx_util_default_user_callback(u32 h_synx,
 		dprintk(SYNX_ERR, "invalid params\n");
 	}
 }
+EXPORT_SYMBOL(synx_util_default_user_callback);
 
 void synx_util_user_callback_v2(struct synx_callback_response *cb_response)
 {
@@ -1510,6 +1511,7 @@ void synx_util_user_callback_v2(struct synx_callback_response *cb_response)
 		dprintk(SYNX_ERR, "invalid params\n");
 	}
 }
+EXPORT_SYMBOL(synx_util_user_callback_v2);
 
 void synx_util_callback_dispatch(struct synx_coredata *synx_obj, u32 status)
 {
@@ -1535,7 +1537,7 @@ void synx_util_callback_dispatch(struct synx_coredata *synx_obj, u32 status)
 		}
 		synx_cb->status = status;
 		list_del_init(&synx_cb->node);
-		queue_work(synx_dev->wq_cb,
+		queue_work(synx_impl_dev->wq_cb,
 			&synx_cb->cb_dispatch);
 		dprintk(SYNX_VERB, "dispatched callback\n");
 	}
@@ -1668,8 +1670,8 @@ u32 synx_util_get_fence_entry(u64 key, u32 global)
 	u32 h_synx = 0;
 	struct synx_fence_entry *curr;
 
-	spin_lock_bh(&synx_dev->native->fence_map_lock);
-	hash_for_each_possible(synx_dev->native->fence_map,
+	spin_lock_bh(&synx_impl_dev->native->fence_map_lock);
+	hash_for_each_possible(synx_impl_dev->native->fence_map,
 		curr, node, key) {
 		if (curr->key == key) {
 			if (global)
@@ -1681,7 +1683,7 @@ u32 synx_util_get_fence_entry(u64 key, u32 global)
 			break;
 		}
 	}
-	spin_unlock_bh(&synx_dev->native->fence_map_lock);
+	spin_unlock_bh(&synx_impl_dev->native->fence_map_lock);
 
 	return h_synx;
 }
@@ -1690,8 +1692,8 @@ void synx_util_release_fence_entry(u64 key)
 {
 	struct synx_fence_entry *entry = NULL, *curr;
 
-	spin_lock_bh(&synx_dev->native->fence_map_lock);
-	hash_for_each_possible(synx_dev->native->fence_map,
+	spin_lock_bh(&synx_impl_dev->native->fence_map_lock);
+	hash_for_each_possible(synx_impl_dev->native->fence_map,
 		curr, node, key) {
 		if (curr->key == key) {
 			entry = curr;
@@ -1707,7 +1709,7 @@ void synx_util_release_fence_entry(u64 key)
 		kfree(entry);
 	}
 
-	spin_unlock_bh(&synx_dev->native->fence_map_lock);
+	spin_unlock_bh(&synx_impl_dev->native->fence_map_lock);
 }
 
 int synx_util_insert_fence_entry(struct synx_fence_entry *entry,
@@ -1719,8 +1721,8 @@ int synx_util_insert_fence_entry(struct synx_fence_entry *entry,
 	if (IS_ERR_OR_NULL(entry) || IS_ERR_OR_NULL(h_synx))
 		return -SYNX_INVALID;
 
-	spin_lock_bh(&synx_dev->native->fence_map_lock);
-	hash_for_each_possible(synx_dev->native->fence_map,
+	spin_lock_bh(&synx_impl_dev->native->fence_map_lock);
+	hash_for_each_possible(synx_impl_dev->native->fence_map,
 		curr, node, entry->key) {
 		/* raced with import from another process on same fence */
 		if (curr->key == entry->key) {
@@ -1736,13 +1738,13 @@ int synx_util_insert_fence_entry(struct synx_fence_entry *entry,
 	}
 	/* add entry only if its not present in the map */
 	if (rc == SYNX_SUCCESS) {
-		hash_add(synx_dev->native->fence_map,
+		hash_add(synx_impl_dev->native->fence_map,
 			&entry->node, entry->key);
 		dprintk(SYNX_MEM,
 			"added fence entry %pK for fence %pK\n",
 			entry, (void *)entry->key);
 	}
-	spin_unlock_bh(&synx_dev->native->fence_map_lock);
+	spin_unlock_bh(&synx_impl_dev->native->fence_map_lock);
 
 	return rc;
 }
@@ -1755,8 +1757,8 @@ struct synx_client *synx_get_client(struct synx_session *session)
 	if (IS_ERR_OR_NULL(session))
 		return ERR_PTR(-SYNX_INVALID);
 
-	spin_lock_bh(&synx_dev->native->metadata_map_lock);
-	hash_for_each_possible(synx_dev->native->client_metadata_map,
+	spin_lock_bh(&synx_impl_dev->native->metadata_map_lock);
+	hash_for_each_possible(synx_impl_dev->native->client_metadata_map,
 		curr, node, (u64)session) {
 		if (curr == (struct synx_client *)session) {
 			if (curr->active) {
@@ -1766,7 +1768,7 @@ struct synx_client *synx_get_client(struct synx_session *session)
 			break;
 		}
 	}
-	spin_unlock_bh(&synx_dev->native->metadata_map_lock);
+	spin_unlock_bh(&synx_impl_dev->native->metadata_map_lock);
 
 	return client;
 }
@@ -1813,7 +1815,7 @@ void synx_client_destroy(struct kref *kref)
 	hash_del(&client->node);
 
 	INIT_WORK(&client->dispatch, synx_client_cleanup);
-	queue_work(synx_dev->wq_cleanup, &client->dispatch);
+	queue_work(synx_impl_dev->wq_cleanup, &client->dispatch);
 }
 
 void synx_put_client(struct synx_client *client)
@@ -1823,9 +1825,9 @@ void synx_put_client(struct synx_client *client)
 		return;
 	}
 
-	spin_lock_bh(&synx_dev->native->metadata_map_lock);
+	spin_lock_bh(&synx_impl_dev->native->metadata_map_lock);
 	kref_put(&client->refcount, synx_client_destroy);
-	spin_unlock_bh(&synx_dev->native->metadata_map_lock);
+	spin_unlock_bh(&synx_impl_dev->native->metadata_map_lock);
 }
 
 void synx_util_generate_timestamp(char *timestamp, size_t size)
@@ -1844,7 +1846,7 @@ void synx_util_log_error(u32 client_id, u32 h_synx, s32 err)
 {
 	struct error_node *err_node;
 
-	if (!synx_dev->debugfs_root)
+	if (!synx_impl_dev->debugfs_root)
 		return;
 
 	err_node = kzalloc(sizeof(*err_node), GFP_KERNEL);
@@ -1856,10 +1858,10 @@ void synx_util_log_error(u32 client_id, u32 h_synx, s32 err)
 	err_node->h_synx = h_synx;
 	synx_util_generate_timestamp(err_node->timestamp,
 		sizeof(err_node->timestamp));
-	mutex_lock(&synx_dev->error_lock);
+	mutex_lock(&synx_impl_dev->error_lock);
 	list_add(&err_node->node,
-		&synx_dev->error_list);
-	mutex_unlock(&synx_dev->error_lock);
+		&synx_impl_dev->error_list);
+	mutex_unlock(&synx_impl_dev->error_lock);
 }
 
 int synx_util_save_data(void *fence, u32 flags,
@@ -1873,9 +1875,9 @@ int synx_util_save_data(void *fence, u32 flags,
 	switch (tbl) {
 	case SYNX_TYPE_CSL:
 		key = *(u32 *)fence;
-		spin_lock_bh(&synx_dev->native->csl_map_lock);
+		spin_lock_bh(&synx_impl_dev->native->csl_map_lock);
 		/* ensure fence is not already added to map */
-		hash_for_each_possible(synx_dev->native->csl_fence_map,
+		hash_for_each_possible(synx_impl_dev->native->csl_fence_map,
 			curr, node, key) {
 			if (curr->key == key) {
 				rc = -SYNX_ALREADY;
@@ -1888,7 +1890,7 @@ int synx_util_save_data(void *fence, u32 flags,
 				entry->data[0] = h_synx;
 				entry->key = key;
 				kref_init(&entry->refcount);
-				hash_add(synx_dev->native->csl_fence_map,
+				hash_add(synx_impl_dev->native->csl_fence_map,
 					&entry->node, entry->key);
 				dprintk(SYNX_MEM, "added csl fence %llu to map %pK\n",
 					entry->key, entry);
@@ -1896,7 +1898,7 @@ int synx_util_save_data(void *fence, u32 flags,
 				rc = -SYNX_NOMEM;
 			}
 		}
-		spin_unlock_bh(&synx_dev->native->csl_map_lock);
+		spin_unlock_bh(&synx_impl_dev->native->csl_map_lock);
 		break;
 	default:
 		dprintk(SYNX_ERR, "invalid hash table selection\n");
@@ -1917,8 +1919,8 @@ struct synx_entry_64 *synx_util_retrieve_data(void *fence,
 	switch (type) {
 	case SYNX_TYPE_CSL:
 		key = *(u32 *)fence;
-		spin_lock_bh(&synx_dev->native->csl_map_lock);
-		hash_for_each_possible(synx_dev->native->csl_fence_map,
+		spin_lock_bh(&synx_impl_dev->native->csl_map_lock);
+		hash_for_each_possible(synx_impl_dev->native->csl_fence_map,
 			curr, node, key) {
 			if (curr->key == key) {
 				kref_get(&curr->refcount);
@@ -1926,7 +1928,7 @@ struct synx_entry_64 *synx_util_retrieve_data(void *fence,
 				break;
 			}
 		}
-		spin_unlock_bh(&synx_dev->native->csl_map_lock);
+		spin_unlock_bh(&synx_impl_dev->native->csl_map_lock);
 		break;
 	default:
 		dprintk(SYNX_ERR, "invalid hash table selection %u\n",
@@ -1960,8 +1962,8 @@ void synx_util_remove_data(void *fence,
 	switch (type) {
 	case SYNX_TYPE_CSL:
 		key = *((u32 *)fence);
-		spin_lock_bh(&synx_dev->native->csl_map_lock);
-		hash_for_each_possible(synx_dev->native->csl_fence_map,
+		spin_lock_bh(&synx_impl_dev->native->csl_map_lock);
+		hash_for_each_possible(synx_impl_dev->native->csl_fence_map,
 			curr, node, key) {
 			if (curr->key == key) {
 				entry = curr;
@@ -1970,7 +1972,7 @@ void synx_util_remove_data(void *fence,
 		}
 		if (entry)
 			kref_put(&entry->refcount, synx_util_destroy_data);
-		spin_unlock_bh(&synx_dev->native->csl_map_lock);
+		spin_unlock_bh(&synx_impl_dev->native->csl_map_lock);
 		break;
 	default:
 		dprintk(SYNX_ERR, "invalid hash table selection %u\n",

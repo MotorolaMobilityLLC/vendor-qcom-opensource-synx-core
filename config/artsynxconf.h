@@ -3,4 +3,4 @@
  * Copyright (c) Qualcomm Technologies, Inc. and/or its subsidiaries.
  */
 
-#define TARGET_SYNX_ENABLE 1
+#define CONFIG_SYNX_IMPL 1

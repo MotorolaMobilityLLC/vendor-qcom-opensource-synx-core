@@ -2,8 +2,8 @@
 /*
  * Copyright (c) Qualcomm Technologies, Inc. and/or its subsidiaries.
  */
-#include "../ipclite_client.h"
-#include "../ipclite.h"
+#include "../synx/ipclite_client.h"
+#include "../synx/ipclite.h"
 
 /* General testing related configurations */
 #define IPCLITE_TEST_MAX_THREADS 5

@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-2.0-only
 /*
- * Copyright (c) 2024-2025, Qualcomm Innovation Center, Inc. All rights reserved.
+ * Copyright (c) Qualcomm Technologies, Inc. and/or its subsidiaries.
  */
 
 #include <linux/slab.h>
@@ -216,8 +216,8 @@ void synx_debugfs_util_print_dma_fence(char **cur,
 		SYNX_CONSOLE_LOG(*cur, *end, "|    REF CNT   |");
 	SYNX_CONSOLE_LOG(*cur, *end, "\n");
 
-	spin_lock_bh(&synx_dev->native->fence_map_lock);
-	hash_for_each_safe(synx_dev->native->fence_map, map_itr, tmp, curr, node) {
+	spin_lock_bh(&synx_impl_dev->native->fence_map_lock);
+	hash_for_each_safe(synx_impl_dev->native->fence_map, map_itr, tmp, curr, node) {
 		if (IS_ERR_OR_NULL(curr))
 			continue;
 		fence_entry = (struct dma_fence *)curr->key;
@@ -244,7 +244,7 @@ void synx_debugfs_util_print_dma_fence(char **cur,
 		}
 		dma_fence_put(fence_entry);
 	}
-	spin_unlock_bh(&synx_dev->native->fence_map_lock);
+	spin_unlock_bh(&synx_impl_dev->native->fence_map_lock);
 }
 
 void synx_debugfs_util_print_csl_fence(char **cur,
@@ -267,11 +267,11 @@ void synx_debugfs_util_print_csl_fence(char **cur,
 		SYNX_CONSOLE_LOG(*cur, *end, "|    REF CNT   |");
 	SYNX_CONSOLE_LOG(*cur, *end, "\n");
 
-	spin_lock_bh(&synx_dev->native->csl_map_lock);
-	hash_for_each_safe(synx_dev->native->csl_fence_map, itr, tmp, curr, node) {
+	spin_lock_bh(&synx_impl_dev->native->csl_map_lock);
+	hash_for_each_safe(synx_impl_dev->native->csl_fence_map, itr, tmp, curr, node) {
 		rc = synx_debugfs_util_get_CSL_fence_entry(curr);
 		if (rc) {
-			spin_unlock_bh(&synx_dev->native->csl_map_lock);
+			spin_unlock_bh(&synx_impl_dev->native->csl_map_lock);
 			return;
 		}
 		if (curr->data[0] >= lower_handle_id && curr->data[0] <= upper_handle_id) {
@@ -297,7 +297,7 @@ void synx_debugfs_util_print_csl_fence(char **cur,
 		}
 		synx_debugfs_util_put_CSL_fence_entry(curr);
 	}
-	spin_unlock_bh(&synx_dev->native->csl_map_lock);
+	spin_unlock_bh(&synx_impl_dev->native->csl_map_lock);
 }
 
 void synx_debugfs_util_print_global_shared_memory(char **cur,
@@ -381,8 +381,8 @@ void synx_debugfs_util_print_client_table(char **cur,
 	if (synx_columns & REL_CNT_COLUMN)
 		SYNX_CONSOLE_LOG(*cur, *end, "|REL COUNT|");
 	SYNX_CONSOLE_LOG(*cur, *end, "\n");
-	spin_lock_bh(&synx_dev->native->metadata_map_lock);
-	hash_for_each_safe(synx_dev->native->client_metadata_map,
+	spin_lock_bh(&synx_impl_dev->native->metadata_map_lock);
+	hash_for_each_safe(synx_impl_dev->native->client_metadata_map,
 		client_map_itr, tmp, curr, node) {
 		rc = synx_debugfs_util_get_client_data(curr);
 		if (rc)
@@ -421,7 +421,7 @@ void synx_debugfs_util_print_client_table(char **cur,
 		synx_debugfs_util_put_client_data(curr);
 	}
 bail:
-	spin_unlock_bh(&synx_dev->native->metadata_map_lock);
+	spin_unlock_bh(&synx_impl_dev->native->metadata_map_lock);
 }
 
 void synx_debugfs_util_load_help_content(char **cur,
