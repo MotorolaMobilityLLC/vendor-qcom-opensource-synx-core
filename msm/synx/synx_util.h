@@ -118,7 +118,7 @@ void synx_util_release_fence_entry(u64 key);
 int synx_util_init_coredata(struct synx_coredata *synx_obj,
 			struct synx_create_params *params,
 			struct dma_fence_ops *ops,
-			u64 dma_context, u64 security_key);
+			u64 dma_context, u64 security_key, bool is_reusable);
 int synx_util_init_group_coredata(struct synx_coredata *synx_obj,
 			struct dma_fence **fences,
 			struct synx_merge_params *params,
@@ -126,14 +126,14 @@ int synx_util_init_group_coredata(struct synx_coredata *synx_obj,
 			u64 dma_context, u64 security_key);
 
 /* handle related functions */
-int synx_alloc_global_handle(u32 *new_synx, u64 security_key);
-int synx_alloc_local_handle(u32 *new_synx);
+int synx_alloc_global_handle(u32 *new_synx, u64 security_key, bool is_reusable);
+int synx_alloc_local_handle(u32 *new_synx, bool is_reusable);
 long synx_util_get_free_handle(unsigned long *bitmap, unsigned int size);
 int synx_util_init_handle(struct synx_client *client, struct synx_coredata *obj,
 			u32 *new_h_synx,
 			void *map_entry);
 
-u32 synx_encode_handle(u32 idx, u32 core_id, bool global_idx);
+u32 synx_encode_handle(u32 idx, u32 core_id, bool global_idx, bool is_reusable);
 
 /* callback related functions */
 int synx_util_alloc_cb_entry(struct synx_client *client,
@@ -158,6 +158,14 @@ s32 synx_util_merge_error(struct synx_client *client, struct dma_fence **fences,
 int synx_util_validate_merge(struct synx_client *client, u32 *h_synxs, u32 num_objs,
 			struct dma_fence ***fences,
 			u32 *fence_cnt);
+int synx_util_populate_map_entries(struct synx_coredata *synx_obj,
+			struct dma_fence **fences, u32 count,
+			struct synx_map_entry **map_entry_list);
+int synx_util_build_child_lists(struct dma_fence **fences, u32 count,
+			u32 *h_child_list, u32 *h_child_idx_list);
+int synx_util_signal_children_local(struct synx_client *client,
+			struct synx_coredata *synx_obj,
+			u32 *h_child_list, int num_signaled);
 
 /* coredata status functions */
 u32 synx_util_get_object_status(struct synx_coredata *synx_obj);

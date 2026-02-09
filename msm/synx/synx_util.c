@@ -36,7 +36,7 @@ static struct dma_fence_ops synx_dummy_fence_ops = {
 int synx_util_init_coredata(struct synx_coredata *synx_obj,
 	struct synx_create_params *params,
 	struct dma_fence_ops *ops,
-	u64 dma_context, u64 security_key)
+	u64 dma_context, u64 security_key, bool is_reusable)
 {
 	int rc = -SYNX_INVALID;
 	u64 seq = 0;
@@ -54,10 +54,10 @@ int synx_util_init_coredata(struct synx_coredata *synx_obj,
 			synx_util_global_idx(*params->h_synx));
 		synx_obj->global_idx = synx_util_global_idx(*params->h_synx);
 	} else if (params->flags & SYNX_CREATE_GLOBAL_FENCE) {
-		rc = synx_alloc_global_handle(params->h_synx, security_key);
+		rc = synx_alloc_global_handle(params->h_synx, security_key, is_reusable);
 		synx_obj->global_idx = synx_util_global_idx(*params->h_synx);
 	} else {
-		rc = synx_alloc_local_handle(params->h_synx);
+		rc = synx_alloc_local_handle(params->h_synx, is_reusable);
 	}
 
 	if (rc != SYNX_SUCCESS)
@@ -66,6 +66,7 @@ int synx_util_init_coredata(struct synx_coredata *synx_obj,
 	synx_obj->map_count = 1;
 	synx_obj->num_bound_synxs = 0;
 	synx_obj->type |= params->flags;
+	synx_obj->is_signaled = false;
 #if defined(CONFIG_EXTENSIBLE_GLCOREDATA)
 	synx_obj->security_key = security_key;
 #endif
@@ -202,7 +203,8 @@ int synx_util_add_callback(struct synx_coredata *synx_obj,
 				/* signal (if) global handle */
 				rc = synx_global_update_status_core(
 					synx_obj->global_idx,
-					synx_util_get_object_status(synx_obj), false);
+					synx_util_get_object_status(synx_obj),
+					false, SYNX_NO_CLIENT_DATA);
 				if (rc != SYNX_SUCCESS)
 					dprintk(SYNX_ERR,
 						"status update of %u with fence %pK\n",
@@ -356,11 +358,11 @@ int synx_util_init_group_coredata(struct synx_coredata *synx_obj,
 	}
 
 	if (params->flags & SYNX_MERGE_GLOBAL_FENCE) {
-		rc = synx_alloc_global_handle(params->h_merged_obj, security_key);
+		rc = synx_alloc_global_handle(params->h_merged_obj, security_key, false);
 		synx_obj->global_idx =
 			synx_util_global_idx(*params->h_merged_obj);
 	} else {
-		rc = synx_alloc_local_handle(params->h_merged_obj);
+		rc = synx_alloc_local_handle(params->h_merged_obj, false);
 	}
 
 	if (rc != SYNX_SUCCESS) {
@@ -647,7 +649,7 @@ long synx_util_get_free_handle(unsigned long *bitmap, unsigned int size)
 	return idx;
 }
 
-u32 synx_encode_handle(u32 idx, u32 core_id, bool global_idx)
+u32 synx_encode_handle(u32 idx, u32 core_id, bool global_idx, bool is_reusable)
 {
 	u32 handle = 0;
 
@@ -663,10 +665,13 @@ u32 synx_encode_handle(u32 idx, u32 core_id, bool global_idx)
 	handle <<= SYNX_HANDLE_INDEX_BITS;
 	handle |= idx;
 
+	if (is_reusable)
+		handle |= (1 << SYNX_HANDLE_REUSABLE_BIT);
+
 	return handle;
 }
 
-int synx_alloc_global_handle(u32 *new_synx, u64 security_key)
+int synx_alloc_global_handle(u32 *new_synx, u64 security_key, bool is_reusable)
 {
 	int rc;
 	u32 idx;
@@ -675,7 +680,7 @@ int synx_alloc_global_handle(u32 *new_synx, u64 security_key)
 	if (rc != SYNX_SUCCESS)
 		return rc;
 
-	*new_synx = synx_encode_handle(idx, SYNX_CORE_APSS, true);
+	*new_synx = synx_encode_handle(idx, SYNX_CORE_APSS, true, is_reusable);
 	dprintk(SYNX_DBG, "allocated global handle %u (0x%x)\n",
 		*new_synx, *new_synx);
 
@@ -683,7 +688,7 @@ int synx_alloc_global_handle(u32 *new_synx, u64 security_key)
 	return rc;
 }
 
-int synx_alloc_local_handle(u32 *new_synx)
+int synx_alloc_local_handle(u32 *new_synx, bool is_reusable)
 {
 	u32 idx;
 
@@ -692,7 +697,7 @@ int synx_alloc_local_handle(u32 *new_synx)
 	if (idx >= SYNX_MAX_OBJS)
 		return -SYNX_NOMEM;
 
-	*new_synx = synx_encode_handle(idx, SYNX_CORE_APSS, false);
+	*new_synx = synx_encode_handle(idx, SYNX_CORE_APSS, false, is_reusable);
 	dprintk(SYNX_DBG, "allocated local handle %u (0x%x)\n",
 		*new_synx, *new_synx);
 
@@ -951,6 +956,88 @@ error:
 	kfree(synx_objs);
 	kfree(synx_datas);
 	return -SYNX_INVALID;
+}
+
+int synx_util_populate_map_entries(struct synx_coredata *synx_obj,
+	struct dma_fence **fences, u32 count,
+	struct synx_map_entry **map_entry_list)
+{
+	int i;
+	u32 h_child;
+
+	for (i = 0; i < count; i++) {
+		h_child = synx_util_get_fence_entry((u64)fences[i], 1);
+		map_entry_list[i] = synx_util_get_map_entry(h_child);
+		if (IS_ERR_OR_NULL(map_entry_list[i]) ||
+			IS_ERR_OR_NULL(map_entry_list[i]->synx_obj)) {
+			while (++i < count) {
+				h_child = synx_util_get_fence_entry(
+					(u64)fences[i], 1);
+				map_entry_list[i] =
+					synx_util_get_map_entry(h_child);
+			}
+			synx_util_put_object(synx_obj);
+			kfree(map_entry_list);
+			return -SYNX_NOENT;
+		}
+	}
+	return SYNX_SUCCESS;
+}
+
+int synx_util_build_child_lists(struct dma_fence **fences, u32 count,
+	u32 *h_child_list, u32 *h_child_idx_list)
+{
+	int i, num_signaled = 0;
+	u32 h_child;
+
+	for (i = 0; i < count; i++) {
+		h_child = synx_util_get_fence_entry((u64)fences[i], 1);
+		if (!synx_util_is_global_handle(h_child))
+			continue;
+		h_child_list[num_signaled] = h_child;
+		h_child_idx_list[num_signaled++] = synx_util_global_idx(h_child);
+	}
+	return num_signaled;
+}
+
+int synx_util_signal_children_local(struct synx_client *client,
+	struct synx_coredata *synx_obj,
+	u32 *h_child_list, int num_signaled)
+{
+	int i, rc = SYNX_SUCCESS;
+	u32 status;
+	struct synx_handle_coredata *synx_data_child;
+	struct synx_coredata *synx_obj_child;
+
+	for (i = 0; i < num_signaled; i++) {
+		status = synx_global_test_status_set_wait(
+			synx_util_global_idx(h_child_list[i]),
+			SYNX_CORE_APSS);
+
+		if (status != SYNX_STATE_ACTIVE) {
+			synx_data_child = synx_util_acquire_handle(client,
+				h_child_list[i]);
+			synx_obj_child = synx_util_obtain_object(synx_data_child);
+
+			if (IS_ERR_OR_NULL(synx_obj_child)) {
+				dprintk(SYNX_ERR,
+					"[sess :%llu] invalid child handle %u\n",
+					client->id, h_child_list[i]);
+				continue;
+			}
+			mutex_lock(&synx_obj_child->obj_lock);
+			if (synx_obj->status == SYNX_STATE_ACTIVE)
+				rc = synx_native_signal_fence(synx_obj_child, status);
+			mutex_unlock(&synx_obj_child->obj_lock);
+			if (rc != SYNX_SUCCESS)
+				dprintk(SYNX_ERR,
+					"h_synx %u failed with status %d\n",
+					h_child_list[i], rc);
+
+			synx_util_release_handle(synx_data_child);
+		}
+	}
+	return rc;
 }
 
 u32 __fence_state(struct dma_fence *fence, bool locked)
@@ -1438,6 +1525,7 @@ int synx_util_alloc_cb_entry(struct synx_client *client,
 	cb->is_valid = true;
 	cb->client = client;
 	cb->idx = idx;
+	cb->pending_cb_dispatch = 0;
 	memcpy(&cb->kernel_cb, data,
 		sizeof(cb->kernel_cb));
 
@@ -1468,10 +1556,9 @@ int synx_util_clear_cb_entry(struct synx_client *client,
 	return rc;
 }
 
-void synx_util_default_user_callback(u32 h_synx,
-	int status, void *data)
+static void synx_util_user_callback(struct synx_client_cb *cb,
+	int status, u32 h_synx)
 {
-	struct synx_client_cb *cb = data;
 	struct synx_client *client = NULL;
 
 	if (cb && cb->client) {
@@ -1479,33 +1566,48 @@ void synx_util_default_user_callback(u32 h_synx,
 		dprintk(SYNX_VERB,
 			"[sess :%llu] user cb queued for handle %d\n",
 			client->id, h_synx);
+
 		cb->kernel_cb.status = status;
+
 		mutex_lock(&client->event_q_lock);
-		list_add_tail(&cb->node, &client->event_q);
+		if (IS_REUSABLE_FENCE(h_synx)) {
+			if (cb->pending_cb_dispatch == 0) {
+				list_add_tail(&cb->node, &client->event_q);
+				dprintk(SYNX_VERB,
+					"[sess :%llu] cb %p added to event queue for handle %d\n",
+					client->id, cb, h_synx);
+			} else {
+				dprintk(SYNX_WARN,
+					"[sess :%llu] cb %p already in event queue for handle %d\n",
+					client->id, cb, h_synx);
+			}
+			cb->pending_cb_dispatch++;
+		} else {
+			list_add_tail(&cb->node, &client->event_q);
+		}
 		mutex_unlock(&client->event_q_lock);
 		wake_up_all(&client->event_wq);
 	} else {
 		dprintk(SYNX_ERR, "invalid params\n");
 	}
 }
+
+void synx_util_default_user_callback(u32 h_synx,
+	int status, void *data)
+{
+	struct synx_client_cb *cb = data;
+
+	synx_util_user_callback(cb, status, h_synx);
+}
 EXPORT_SYMBOL(synx_util_default_user_callback);
 
 void synx_util_user_callback_v2(struct synx_callback_response *cb_response)
 {
 	struct synx_client_cb *cb = cb_response->userdata;
-	struct synx_client *client = NULL;
 
 	if (cb && cb->client) {
-		client = cb->client;
-		dprintk(SYNX_VERB,
-			"[sess :%llu] user cb queued for handle %d\n",
-			client->id, cb_response->h_synx);
-		cb->kernel_cb.status = cb_response->status;
 		cb->kernel_cb.client_data = cb_response->client_data;
-		mutex_lock(&client->event_q_lock);
-		list_add_tail(&cb->node, &client->event_q);
-		mutex_unlock(&client->event_q_lock);
-		wake_up_all(&client->event_wq);
+		synx_util_user_callback(cb, cb_response->status, cb_response->h_synx);
 	} else {
 		dprintk(SYNX_ERR, "invalid params\n");
 	}
@@ -1535,7 +1637,8 @@ void synx_util_callback_dispatch(struct synx_coredata *synx_obj, u32 status)
 #endif
 		}
 		synx_cb->status = status;
-		list_del_init(&synx_cb->node);
+		if (!IS_REUSABLE_FENCE(synx_cb->h_synx))
+			list_del_init(&synx_cb->node);
 		queue_work(synx_impl_dev->wq_cb,
 			&synx_cb->cb_dispatch);
 		dprintk(SYNX_VERB, "dispatched callback\n");
@@ -1551,6 +1654,10 @@ void synx_util_cb_dispatch(struct work_struct *cb_dispatch)
 	struct synx_kernel_payload payload;
 	struct synx_callback_response cb_response = {0};
 	u32 status;
+	u64 client_data = SYNX_NO_CLIENT_DATA;
+#if defined(CONFIG_EXTENSIBLE_GLCOREDATA)
+	struct synx_map_entry *map_entry = ERR_PTR(-SYNX_NOENT);
+#endif
 
 	client = synx_get_client(synx_cb->session);
 	if (IS_ERR_OR_NULL(client)) {
@@ -1608,14 +1715,32 @@ void synx_util_cb_dispatch(struct work_struct *cb_dispatch)
 		cb_response.userdata = payload.data;
 
 		/* Actual client data can be fetched from shared memory here*/
-		cb_response.client_data = SYNX_NO_CLIENT_DATA;
+		if (synx_util_is_global_handle(payload.h_synx))
+			synx_global_get_clientdata(
+			synx_util_global_idx(payload.h_synx), &client_data);
+
+		/* Updating the local client data */
+#if defined(CONFIG_EXTENSIBLE_GLCOREDATA)
+		map_entry = synx_util_get_map_entry(payload.h_synx);
+		if (!IS_ERR_OR_NULL(map_entry) && !IS_ERR_OR_NULL(map_entry->synx_obj)) {
+			mutex_lock(&map_entry->synx_obj->obj_lock);
+			if (synx_util_is_global_handle(payload.h_synx))
+				map_entry->synx_obj->client_data = client_data;
+			else
+				client_data = map_entry->synx_obj->client_data;
+			mutex_unlock(&map_entry->synx_obj->obj_lock);
+			synx_util_release_map_entry(map_entry);
+		}
+#endif
+		cb_response.client_data = client_data;
 		payload.cb_func_v2(&cb_response);
 	} else if (payload.cb_func)
 		payload.cb_func(payload.h_synx, payload.status, payload.data);
 fail:
 	synx_put_client(client);
 free:
-	kfree(synx_cb);
+	if (!IS_REUSABLE_FENCE(synx_cb->h_synx))
+		kfree(synx_cb);
 }
 
 int synx_get_child_coredata(struct synx_coredata *synx_obj, struct synx_coredata ***child_synx_obj, int *num_fences)

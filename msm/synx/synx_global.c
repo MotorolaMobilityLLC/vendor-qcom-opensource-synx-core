@@ -72,6 +72,21 @@ static void synx_gmem_unlock(u32 idx, unsigned long *flags)
 	}
 }
 
+int synx_global_get_clientdata(u32 idx, u64 *clientdata)
+{
+#if defined(CONFIG_EXTENSIBLE_GLCOREDATA)
+	if (!synx_is_valid_idx(idx) || !clientdata) {
+		dprintk(SYNX_ERR, "Invalid index %u clientdata %p", idx, clientdata);
+		return -SYNX_INVALID;
+	}
+	struct synx_global_coredata *gl_coredata = synx_fetch_global_coredata_object(idx);
+	*clientdata = gl_coredata->client_data;
+	return SYNX_SUCCESS;
+#else
+	return -SYNX_NOSUPPORT;
+#endif
+}
+
 static void synx_global_print_data(
 	struct synx_global_coredata *synx_g_obj,
 	const char *func)
@@ -358,6 +373,13 @@ int synx_global_init_coredata(u32 h_synx, u64 security_key)
 		synx_gmem_unlock(idx, &flags);
 		return -SYNX_INVALID;
 	}
+	if (synx_g_obj->client_data != 0) {
+		dprintk(SYNX_ERR,
+			"client_data entry not cleared for idx %u, client_data 0x%llx\n",
+			idx, synx_g_obj->client_data);
+		synx_gmem_unlock(idx, &flags);
+		return -SYNX_INVALID;
+	}
 #endif
 	memset(synx_g_obj, 0, glcoredata_size);
 	/* set status to active */
@@ -368,6 +390,7 @@ int synx_global_init_coredata(u32 h_synx, u64 security_key)
 #if defined(CONFIG_EXTENSIBLE_GLCOREDATA)
 	if (security_key)
 		synx_g_obj->security_key = security_key;
+	synx_g_obj->client_data = SYNX_NO_CLIENT_DATA;
 #endif
 	synx_gmem_unlock(idx, &flags);
 
@@ -391,7 +414,8 @@ static int synx_global_get_waiting_cores_locked(
 	}
 
 	/* clear waiter list so signals are not repeated */
-	synx_g_obj->waiters = 0;
+	if (!IS_REUSABLE_FENCE(synx_g_obj->handle))
+		synx_g_obj->waiters = 0;
 
 	return SYNX_SUCCESS;
 }
@@ -794,7 +818,7 @@ int synx_global_test_status_set_parent_child_wait(u32 idx,
 }
 
 int synx_global_update_status_core(u32 idx,
-	u32 status, bool is_recursion)
+	u32 status, bool is_recursion, u64 client_data)
 {
 	u32 i, p_idx;
 	int rc;
@@ -855,13 +879,18 @@ int synx_global_update_status_core(u32 idx,
 				synx_g_obj->handle, synx_g_obj->num_child);
 		}
 	} else {
-		if (synx_g_obj->status != SYNX_STATE_ACTIVE) {
+		if (!IS_REUSABLE_FENCE(synx_g_obj->handle) &&
+			(synx_g_obj->status != SYNX_STATE_ACTIVE)) {
 			synx_gmem_unlock(idx, &flags);
 			return -SYNX_ALREADY;
 		}
 
 		synx_g_obj->status = status;
 		data |= synx_g_obj->status;
+#if IS_ENABLED(CONFIG_EXTENSIBLE_GLCOREDATA)
+		if (client_data)
+			synx_g_obj->client_data = client_data;
+#endif
 		synx_global_get_waiting_cores_locked(synx_g_obj,
 			wait_cores);
 		synx_global_get_parents_locked(synx_g_obj, h_parents);
@@ -909,13 +938,13 @@ int synx_global_update_status_core(u32 idx,
 		p_idx = h_parents[i];
 		if (p_idx == 0)
 			continue;
-		synx_global_update_status_core(p_idx, status, true);
+		synx_global_update_status_core(p_idx, status, true, SYNX_NO_CLIENT_DATA);
 	}
 
 	return SYNX_SUCCESS;
 }
 
-int synx_global_update_status(u32 idx, u32 status)
+int synx_global_update_status(u32 idx, u32 status, u64 client_data)
 {
 	int rc = -SYNX_INVALID;
 	unsigned long flags;
@@ -947,7 +976,7 @@ int synx_global_update_status(u32 idx, u32 status)
 	}
 	synx_gmem_unlock(idx, &flags);
 
-	return synx_global_update_status_core(idx, status, false);
+	return synx_global_update_status_core(idx, status, false, client_data);
 
 fail:
 	synx_gmem_unlock(idx, &flags);
@@ -1199,7 +1228,7 @@ int synx_global_recover_interop(enum synx_core_id core_id,
 		synx_gmem_unlock(idx, &flags);
 		if (update) {
 			synx_global_update_status_core(idx,
-				SYNX_STATE_SIGNALED_SSR, false);
+				SYNX_STATE_SIGNALED_SSR, false, SYNX_NO_CLIENT_DATA);
 
 			if (core_id == SYNX_CORE_SOCCP &&
 				(waiting_cores & (1UL << core_id)) &&
@@ -1327,7 +1356,7 @@ int synx_global_recover_index(enum synx_core_id core_id, bool global_unlock,
 	synx_gmem_unlock(idx, &flags);
 
 	if (update)
-		rc = synx_global_update_status_core(idx, status, false);
+		rc = synx_global_update_status_core(idx, status, false, SYNX_NO_CLIENT_DATA);
 	else if (clear)	{
 		ipclite_global_test_and_clear_bit(idx % 32,
 			(ipclite_atomic_uint32_t *)(synx_gmem.bitmap + idx/32));

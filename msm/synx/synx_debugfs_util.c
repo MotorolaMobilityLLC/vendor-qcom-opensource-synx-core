@@ -46,7 +46,7 @@ static inline bool synx_debugfs_util_is_valid_handle(u32 h_synx)
 	u32 core_id, max_synx_handle_ID;
 
 	max_synx_handle_ID = synx_encode_handle(SYNX_GLOBAL_MAX_OBJS - 1,
-		SYNX_CORE_MAX - 1, true);
+		SYNX_CORE_MAX - 1, true, true);
 	if (h_synx < GLOBAL_HANDLE_STARTING_ID || h_synx > max_synx_handle_ID)
 		return false;
 

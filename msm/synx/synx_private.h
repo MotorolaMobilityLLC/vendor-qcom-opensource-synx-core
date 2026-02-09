@@ -133,6 +133,7 @@ struct synx_client_cb {
 	struct synx_client *client;
 	struct synx_kernel_payload kernel_cb;
 	struct list_head node;
+	u32 pending_cb_dispatch;
 };
 
 struct synx_registered_ops {
@@ -179,7 +180,9 @@ struct synx_coredata {
 	struct synx_signal_cb *signal_cb;
 #if defined(CONFIG_EXTENSIBLE_GLCOREDATA)
 	u64 security_key;
+	u64 client_data;
 #endif
+	bool is_signaled;
 };
 
 struct synx_client;
@@ -287,6 +290,8 @@ int synx_internal_cancel_async_wait_n(struct synx_session *session,
 
 int synx_internal_signal(struct synx_session *session, u32 h_synx,
 	enum synx_signal_status status);
+
+int synx_internal_signal_n(struct synx_session *session, struct synx_signal_n_params *params);
 
 int synx_internal_merge(struct synx_session *session, struct synx_merge_params *params);
 

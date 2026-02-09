@@ -17,6 +17,9 @@
 #define SYNX_HANDLE_INDEX_BITS         16
 #define SYNX_HANDLE_CORE_BITS          4
 #define SYNX_HANDLE_GLOBAL_FLAG_BIT    1
+#define SYNX_HANDLE_REUSABLE_BIT       22
+
+#define IS_REUSABLE_FENCE(handle)      ((handle >> SYNX_HANDLE_REUSABLE_BIT) & 1)
 
 #define SYNX_GLOBAL_SHARED_LOCKS       1
 #define SYNX_GLOBAL_MAX_OBJS           4096
@@ -57,6 +60,7 @@
  * @h_hwfence    : Handle used for inter-operability with the hw-fence framework.
  * @reserved     : Reserved
  * @security_key : 64 bit key passed by client to be used for authentication.
+ * @client_data  : 64-bit client_data associated with the handle
  */
 #if IS_ENABLED(CONFIG_EXTENSIBLE_GLCOREDATA)
 struct synx_global_coredata {
@@ -70,6 +74,7 @@ struct synx_global_coredata {
 	u32 h_hwfence;
 	u32 reserved;
 	u64 security_key;
+	u64 client_data;
 };
 #else
 struct synx_global_coredata {
@@ -274,10 +279,11 @@ int synx_global_test_status_set_parent_child_wait(u32 idx,
  *
  * @param idx    : Global entry index
  * @param status : Signaling status
+ * @param client_data : 64-bit client_data provided with the signal.
  *
  * @return SYNX_SUCCESS on success. Negative error on failure.
  */
-int synx_global_update_status(u32 idx, u32 status);
+int synx_global_update_status(u32 idx, u32 status, u64 client_data);
 
 /**
  * synx_global_update_status_core - Update status of the global entry
@@ -286,11 +292,21 @@ int synx_global_update_status(u32 idx, u32 status);
  * @param status       : status of handle
  * @param is_recursion : false if called from a different function;
  *                       accordingly rejects signals on parent handle.
- *
+ * @param client_data  : 64-bit client_data provided with the signal.
  * @return SYNX_SUCCESS on success. Negative error on failure.
  */
 
-int synx_global_update_status_core(u32 idx, u32 status, bool is_recursion);
+int synx_global_update_status_core(u32 idx, u32 status, bool is_recursion, u64 client_data);
+
+/**
+ * synx_global_get_clientdata - Get client data information for particular global entry
+ *
+ * @param idx        : Global entry index
+ * @param clientdata : Reference to fetch client data for global entry
+ *
+ * @return SYNX_SUCCESS on success. Negative error on failure.
+ */
+int synx_global_get_clientdata(u32 idx, u64 *clientdata);
 
 /**
  * synx_global_get_ref - Get additional reference on global entry
