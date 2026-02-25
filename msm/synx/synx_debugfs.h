@@ -87,4 +87,7 @@ struct dentry *synx_init_debugfs_dir(struct synx_implementation *dev);
  */
 void synx_remove_debugfs_dir(struct synx_implementation *dev);
 
+void populate_bound_rows(
+	struct synx_coredata *row, char *cur, char *end);
+
 #endif /* __SYNX_DEBUGFS_H__ */
