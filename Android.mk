@@ -18,7 +18,6 @@ SYNX_KERNEL_DIR := $(TOP)/vendor/qcom/opensource/synx-kernel
 KBUILD_OPTIONS := SYNX_IMPL_ROOT=$(SYNX_IMPL_DIR)
 KBUILD_OPTIONS += SYNX_KERNEL_ROOT=$(SYNX_KERNEL_DIR)
 KBUILD_OPTIONS += BOARD_PLATFORM=$(TARGET_BOARD_PLATFORM)
-KBUILD_OPTIONS += KBUILD_EXTRA_SYMBOLS+=$(PWD)/$(call intermediates-dir-for,DLKM,synx-driver-symvers)/Module.symvers
 ###########################################################
 
 DLKM_DIR   := $(TOP)/device/qcom/common/dlkm
@@ -45,8 +44,6 @@ $(info LOCAL_SRC_FILES = $(LOCAL_SRC_FILES))
 LOCAL_MODULE      := synx-impl.ko
 LOCAL_MODULE_KBUILD_NAME := msm/synx-impl.ko
 LOCAL_MODULE_PATH := $(KERNEL_MODULES_OUT)
-LOCAL_REQUIRED_MODULES    := synx-driver-symvers
-LOCAL_ADDITIONAL_DEPENDENCIES := $(call intermediates-dir-for,DLKM,synx-driver-symvers)/Module.symvers
 include $(DLKM_DIR)/Build_external_kernelmodule.mk
 
 include $(CLEAR_VARS)
