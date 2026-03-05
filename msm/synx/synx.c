@@ -2242,6 +2242,50 @@ fail:
 	return rc;
 }
 
+int synx_internal_get(struct synx_session *session,
+	struct synx_get_params *params)
+{
+	int rc = 0;
+
+	if (IS_ERR_OR_NULL(session) || IS_ERR_OR_NULL(params)) {
+		dprintk(SYNX_ERR, "invalid get params arguments\n");
+		return -SYNX_INVALID;
+	}
+
+	switch (params->type) {
+	case SYNX_GET_CLIENT_DATA:
+		dprintk(SYNX_ERR, " SYNX_GET_CLIENT_DATA is not supported\n");
+		return -SYNX_NOSUPPORT;
+
+	case SYNX_GET_STATUS_PARAMS:
+		params->status = synx_internal_get_status(session, params->h_synx);
+		dprintk(SYNX_VERB, "get status h_synx:%u status:%d\n",
+			params->h_synx, params->status);
+		if (params->status == -SYNX_INVALID)
+			return -SYNX_INVALID;
+		break;
+
+	case SYNX_GET_FENCE_PARAMS:
+		params->fence = synx_internal_get_fence(session, params->h_synx);
+		if (IS_ERR_OR_NULL(params->fence)) {
+			dprintk(SYNX_ERR, "failed to get nativefence h_synx:%u fence:0x%pK\n",
+				params->h_synx, params->fence);
+			return -SYNX_INVALID;
+		}
+		break;
+
+	case SYNX_GET_MAX_GLOBAL_FENCES:
+		params->max_global_fences = SYNX_GLOBAL_MAX_OBJS;
+		break;
+
+	default:
+		dprintk(SYNX_ERR, "synx get params type :0x%x is not supported\n", params->type);
+		rc = -SYNX_INVALID;
+	}
+
+	return rc;
+}
+
 static struct synx_map_entry *synx_handle_conversion(
 	struct synx_client *client,
 	u32 *h_synx, struct synx_map_entry *old_entry, uint64_t security_key)
@@ -3388,6 +3432,7 @@ int synx_internal_init_ops(struct synx_ops *synx_ops)
 	synx_ops->get_fence = synx_internal_get_fence;
 	synx_ops->import = synx_internal_import;
 	synx_ops->get_status = synx_internal_get_status;
+	synx_ops->get = synx_internal_get;
 	synx_ops->merge = synx_internal_merge;
 	synx_ops->merge_n = synx_internal_merge_n;
 	synx_ops->wait = synx_internal_wait;
