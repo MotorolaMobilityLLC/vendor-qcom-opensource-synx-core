@@ -3572,6 +3572,29 @@ int synx_internal_init_ops(struct synx_ops *synx_ops)
 }
 EXPORT_SYMBOL(synx_internal_init_ops);
 
+int synx_internal_get_capability(u32 *caps, u32 num_dwords, bool is_interop)
+{
+	u32 i;
+
+	if (IS_ERR_OR_NULL(caps) || num_dwords == 0) {
+		dprintk(SYNX_ERR, "invalid capability params\n");
+		return -SYNX_INVALID;
+	}
+
+	memset(caps, 0, num_dwords * sizeof(u32));
+
+	for (i = 0; i < ARRAY_SIZE(synx_caps); i++)
+		SYNX_CAP_SET(caps, num_dwords, synx_caps[i]);
+
+	/*
+	 * synx-core native and interop modes share the same capability set;
+	 * no bits need to be cleared for interop.
+	 */
+
+	return SYNX_SUCCESS;
+}
+EXPORT_SYMBOL_GPL(synx_internal_get_capability);
+
 void synx_populate_shared_ops(struct synx_hwfence_interops *shared_ops)
 {
 	if (IS_ERR_OR_NULL(shared_ops)) {
