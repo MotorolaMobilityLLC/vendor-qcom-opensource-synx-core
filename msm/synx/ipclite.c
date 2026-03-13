@@ -247,23 +247,11 @@ int ipclite_global_spin_lock_timeout(uint32_t idx, unsigned long to, unsigned lo
 		local_irq_save(*flags);
 		preempt_disable();
 
-		if (get_ipclite_feature(IPCLITE_CMPXCHG_LOCK)) {
-			owner = atomic_cmpxchg((ipclite_atomic_uint32_t *)
+		owner = atomic_cmpxchg((ipclite_atomic_uint32_t *)
 				&ipclite->gl_lock_table->global_lock[idx], 0, (IPCMEM_APPS+1));
 
-			if (!owner)
-				break;
-		} else {
-			owner = atomic_fetch_or(1<<IPCMEM_APPS,
-			(ipclite_atomic_uint32_t *)&ipclite->gl_lock_table->global_lock[idx]);
-
-			if (!owner)
-				break;
-
-			if (!((1<<IPCMEM_APPS) & owner))
-				atomic_fetch_and(~(1<<IPCMEM_APPS),
-			(ipclite_atomic_uint32_t *)&ipclite->gl_lock_table->global_lock[idx]);
-		}
+		if (!owner)
+			break;
 
 		local_irq_restore(*flags);
 		preempt_enable();
@@ -287,22 +275,12 @@ int ipclite_global_spin_unlock(uint32_t idx, unsigned long *flags)
 	if (idx >= IPCLITE_MAX_GLOBAL_LOCK)
 		return -EINVAL;
 
-	if (get_ipclite_feature(IPCLITE_CMPXCHG_LOCK)) {
-		owner = atomic_cmpxchg((ipclite_atomic_uint32_t *)
+	owner = atomic_cmpxchg((ipclite_atomic_uint32_t *)
 			&ipclite->gl_lock_table->global_lock[idx], (IPCMEM_APPS+1), 0);
 
-		if (owner != (IPCMEM_APPS+1)) {
-			IPCLITE_LOG(MED, "ipclite atomic lock release failed,owner=%d", owner-1);
-			return -EINVAL;
-		}
-	} else {
-		owner = atomic_fetch_and(~(1<<IPCMEM_APPS),
-			(ipclite_atomic_uint32_t *)&ipclite->gl_lock_table->global_lock[idx]);
-
-		if (!((1<<IPCMEM_APPS) & owner)) {
-			IPCLITE_LOG(ERR, "idx %d is not acquired by current core", idx);
-			return -EINVAL;
-		}
+	if (owner != (IPCMEM_APPS+1)) {
+		IPCLITE_LOG(ERR, "ipclite atomic lock release failed,owner=%d", owner-1);
+		return -EINVAL;
 	}
 
 	local_irq_restore(*flags);
@@ -316,18 +294,10 @@ int ipclite_global_spin_bust(uint32_t idx, uint32_t core_id)
 {
 	if (idx >= IPCLITE_MAX_GLOBAL_LOCK)
 		return -EINVAL;
-	if (get_ipclite_feature(IPCLITE_CMPXCHG_LOCK)) {
-		if (ipclite->gl_lock_table->global_lock[idx] == (core_id+1)) {
-			atomic_set((ipclite_atomic_uint32_t *)
+	if (ipclite->gl_lock_table->global_lock[idx] == (core_id+1)) {
+		atomic_set((ipclite_atomic_uint32_t *)
 			&ipclite->gl_lock_table->global_lock[idx], 0);
-			IPCLITE_LOG(LOW, "Ipclite Bust for atomic lock successful");
-		}
-	} else {
-		if (ipclite->gl_lock_table->global_lock[idx] & (1<<core_id)) {
-			atomic_set((ipclite_atomic_uint32_t *)
-			&ipclite->gl_lock_table->global_lock[idx], 0);
-			IPCLITE_LOG(LOW, "Ipclite Bust for atomic lock successful");
-		}
+		IPCLITE_LOG(LOW, "Ipclite Bust for atomic lock successful");
 	}
 	return 0;
 }
