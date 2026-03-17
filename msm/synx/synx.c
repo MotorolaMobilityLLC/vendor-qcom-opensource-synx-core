@@ -312,9 +312,9 @@ static int synx_native_create_core(struct synx_client *client,
 	}
 
 	dprintk(SYNX_MEM,
-		"[sess :%llu] allocated %u, core %pK, fence %pK\n",
-		client->id, *params->h_synx, map_entry->synx_obj,
-		map_entry->synx_obj->fence);
+		"[sess :%llu][%s] handle %u, map_entry %pK, fence %pK, handle_name %s\n",
+		client->id, client->name, *params->h_synx, map_entry->synx_obj,
+		map_entry->synx_obj->fence, params->name);
 	return SYNX_SUCCESS;
 
 fail:
