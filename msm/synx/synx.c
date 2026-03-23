@@ -3808,11 +3808,11 @@ static int __init synx_init(void)
 	return 0;
 
 err:
-	if (!IS_ERR(synx_impl_dev->cdsp_ssr.handle))
+	if (!IS_ERR_OR_NULL(synx_impl_dev->cdsp_ssr.handle))
 		qcom_unregister_ssr_notifier(synx_impl_dev->cdsp_ssr.handle,
 			&synx_impl_dev->cdsp_ssr.nb);
 #if IS_ENABLED(CONFIG_TARGET_ENABLE_ADSP)
-	if (!IS_ERR(synx_impl_dev->adsp_ssr.handle))
+	if (!IS_ERR_OR_NULL(synx_impl_dev->adsp_ssr.handle))
 		qcom_unregister_ssr_notifier(synx_impl_dev->adsp_ssr.handle,
 			&synx_impl_dev->adsp_ssr.nb);
 #endif
