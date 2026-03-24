@@ -27,7 +27,7 @@
 static struct ipclite_info *ipclite;
 static struct ipclite_client synx_client;
 static struct ipclite_client test_client;
-static struct ipclite_debug_info *ipclite_dbg_info;
+static struct ipclite_debug_partition_hdr *ipclite_dbg_hdr;
 static struct ipclite_debug_struct *ipclite_dbg_struct;
 static struct ipclite_debug_inmem_buf *ipclite_dbg_inmem;
 static struct mutex ssr_mutex;
@@ -79,7 +79,7 @@ static void ipclite_inmem_log(const char *psztStr, ...)
 
 	/* Incrementing the index atomically and storing the index in local variable */
 	local_index = ipclite_global_atomic_inc((ipclite_atomic_int32_t *)
-							&ipclite_dbg_info->debug_log_index);
+							&ipclite_dbg_hdr->debug_log_index);
 	local_index %= IPCLITE_LOG_BUF_SIZE;
 
 	/* Writes data on the index location */
@@ -169,7 +169,7 @@ static void ipclite_dump_inmem_logs(void)
 
 	/* Storing the index atomically in local variable */
 	local_index = ipclite_global_atomic_load_u32((ipclite_atomic_uint32_t *)
-							&ipclite_dbg_info->debug_log_index);
+							&ipclite_dbg_hdr->debug_log_index);
 
 	/* Printing from current index till the end of buffer */
 	for (i = local_index % IPCLITE_LOG_BUF_SIZE; i < IPCLITE_LOG_BUF_SIZE; i++) {
@@ -1058,6 +1058,9 @@ static int32_t ipcmem_init(struct ipclite_mem *ipcmem, struct device_node *pn)
 	partition_offset += DEFAULT_PARTITION_SIZE*ipcmem->num_partitions;
 	setup_atomic_partition(ipcmem, partition_offset);
 
+	/* Debug Setup */
+	offsets->debug = ipclite->ipcmem.mem.size - DEBUG_PARTITION_SIZE;
+
 	/*Set up host related info*/
 	ipcmem->toc_data.host_info->hwlock_owner = IPCMEM_INVALID_HOST;
 	ipcmem->toc_data.host_info->configured_host = enabled_hosts;
@@ -1351,7 +1354,7 @@ static ssize_t ipclite_dbg_lvl_write(struct kobject *kobj,
 	}
 
 	/* Update the Global Debug variable for FW cores */
-	ipclite_dbg_info->debug_level = ipclite_debug_level;
+	ipclite_dbg_hdr->debug_level = ipclite_debug_level;
 
 	/* Memory Barrier to make sure all writes are completed */
 	wmb();
@@ -1389,7 +1392,7 @@ static ssize_t ipclite_dbg_ctrl_write(struct kobject *kobj,
 	}
 
 	/* Update the Global Debug variable for FW cores */
-	ipclite_dbg_info->debug_control = ipclite_debug_control;
+	ipclite_dbg_hdr->debug_control = ipclite_debug_control;
 
 	/* Memory Barrier to make sure all writes are completed */
 	wmb();
@@ -1476,37 +1479,38 @@ static int ipclite_debug_sysfs_setup(void)
 	return ret;
 }
 
-static int ipclite_debug_mem_setup(void)
+static int ipclite_debug_mem_setup(uint32_t base_offset)
 {
 	/* Setting up the Debug Structures */
-	ipclite_dbg_info = (struct ipclite_debug_info *)(((char *)ipclite->ipcmem.mem.virt_base +
-						ipclite->ipcmem.mem.size) - DEBUG_PARTITION_SIZE);
-	if (!ipclite_dbg_info)
-		return -EADDRNOTAVAIL;
+	ipclite_dbg_hdr = ADD_OFFSET(ipclite->ipcmem.mem.virt_base, base_offset);
 
-	ipclite_dbg_struct = (struct ipclite_debug_struct *)
-					(((char *)ipclite_dbg_info + IPCLITE_DEBUG_INFO_SIZE) +
-					(sizeof(*ipclite_dbg_struct) * IPCMEM_APPS));
-	if (!ipclite_dbg_struct)
-		return -EADDRNOTAVAIL;
+	ipclite_dbg_hdr->debug_struct_offset = IPCLITE_DEBUG_INFO_SIZE;
+	ipclite_dbg_struct = ADD_OFFSET(ipclite_dbg_hdr, (IPCLITE_DEBUG_INFO_SIZE +
+					(sizeof(*ipclite_dbg_struct) * IPCMEM_APPS)));
 
-	ipclite_dbg_inmem = (struct ipclite_debug_inmem_buf *)
-					(((char *)ipclite_dbg_info + IPCLITE_DEBUG_INFO_SIZE) +
-					(sizeof(*ipclite_dbg_struct) * IPCMEM_NUM_HOSTS));
+	ipclite_dbg_hdr->debug_inmem_offset = IPCLITE_DEBUG_INFO_SIZE +
+				(sizeof(*ipclite_dbg_struct) * IPCMEM_NUM_HOSTS);
+	ipclite_dbg_inmem = ADD_OFFSET(ipclite_dbg_hdr, ipclite_dbg_hdr->debug_inmem_offset);
 
-	if (!ipclite_dbg_inmem)
+	if (!ipclite_dbg_inmem || ((char *)ipclite_dbg_inmem +
+		sizeof(struct ipclite_debug_inmem_buf)) >=
+		((char *)ipclite->ipcmem.mem.virt_base + ipclite->ipcmem.mem.size)) {
+		IPCLITE_LOG(ERR, "Invalid debug inmem address");
 		return -EADDRNOTAVAIL;
+	}
+
+	ipclite_dbg_hdr->debug_inmem_logbuf_size = IPCLITE_LOG_BUF_SIZE;
 	debug_status = true;
 
 	IPCLITE_LOG(LOW, "virtual_base_ptr = %p total_size : %d debug_size : %d\n",
 		ipclite->ipcmem.mem.virt_base, ipclite->ipcmem.mem.size, DEBUG_PARTITION_SIZE);
 	IPCLITE_LOG(LOW, "dbg_info : %p dbg_struct : %p dbg_inmem : %p\n",
-					ipclite_dbg_info, ipclite_dbg_struct, ipclite_dbg_inmem);
+					ipclite_dbg_hdr, ipclite_dbg_struct, ipclite_dbg_inmem);
 
 	return 0;
 }
 
-static int ipclite_debug_setup(void)
+static int ipclite_debug_setup(uint32_t debug_base_offset)
 {
 	int ret = 0;
 
@@ -1518,15 +1522,15 @@ static int ipclite_debug_setup(void)
 	}
 
 	/* Mapping Debug Memory */
-	ret = ipclite_debug_mem_setup();
+	ret = ipclite_debug_mem_setup(debug_base_offset);
 	if (ret != 0) {
 		IPCLITE_LOG(ERR, "Failed to Set up IPCLite Debug Structures\n");
 		return ret;
 	}
 
 	/* Update the Global Debug variable for FW cores */
-	ipclite_dbg_info->debug_level = ipclite_debug_level;
-	ipclite_dbg_info->debug_control = ipclite_debug_control;
+	ipclite_dbg_hdr->debug_level = ipclite_debug_level;
+	ipclite_dbg_hdr->debug_control = ipclite_debug_control;
 
 	return ret;
 }
@@ -1662,7 +1666,7 @@ static int ipclite_init_v0(struct platform_device *pdev)
 		goto mem_release;
 
 	/* Debug Setup */
-	ret = ipclite_debug_setup();
+	ret = ipclite_debug_setup(ipclite->ipcmem.toc->offsets.debug);
 	if (ret != 0) {
 		IPCLITE_LOG(ERR, "IPCLite Debug Setup Failed\n");
 		goto release;
@@ -2093,8 +2097,8 @@ static int ipclite_driver_restore(struct device *dev)
 	}
 
 	/* Update the Global Debug variable for FW cores */
-	ipclite_dbg_info->debug_level = ipclite_debug_level;
-	ipclite_dbg_info->debug_control = ipclite_debug_control;
+	ipclite_dbg_hdr->debug_level = ipclite_debug_level;
+	ipclite_dbg_hdr->debug_control = ipclite_debug_control;
 
 	IPCLITE_LOG(MED, "Exited ipclite hibernate successfully\n");
 	return ret;
