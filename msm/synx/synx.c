@@ -61,7 +61,7 @@ void synx_external_callback(s32 sync_obj, int status, void *data)
 }
 EXPORT_SYMBOL(synx_external_callback);
 
-void synx_fence_enable_handler(struct work_struct *cb_dispatch)
+static void synx_fence_enable_handler(struct work_struct *cb_dispatch)
 {
 	u32 h_synx, idx, status;
 	struct synx_fence_enable_data *synx_fence_enable_cb =
@@ -133,7 +133,7 @@ free:
 	kfree(synx_fence_enable_cb);
 }
 
-bool synx_fence_enable_signaling(struct dma_fence *fence)
+static bool synx_fence_enable_signaling(struct dma_fence *fence)
 {
 
 	struct synx_fence_enable_data *synx_fence_enable_cb;
@@ -154,7 +154,7 @@ bool synx_fence_enable_signaling(struct dma_fence *fence)
 	return true;
 }
 
-const char *synx_fence_driver_name(struct dma_fence *fence)
+static const char *synx_fence_driver_name(struct dma_fence *fence)
 {
 	return "Global Synx driver";
 }
@@ -405,7 +405,7 @@ fail:
 	return rc;
 }
 
-int synx_native_signal_core(struct synx_coredata *synx_obj,
+static int synx_native_signal_core(struct synx_coredata *synx_obj,
 	u32 status,
 	bool cb_signal,
 	u64 ext_sync_id)
@@ -621,7 +621,7 @@ fail:
 	return rc;
 }
 
-u32 synx_get_child_status(struct synx_coredata *synx_obj)
+static u32 synx_get_child_status(struct synx_coredata *synx_obj)
 {
 	u32 h_child = 0, i = 0;
 	u32 status = SYNX_DMA_FENCE_STATE_MAX - 1, child_status = SYNX_STATE_ACTIVE;
@@ -670,7 +670,7 @@ bail:
 	return status;
 }
 
-u32 synx_custom_get_status(struct synx_coredata *synx_obj, u32 status)
+static u32 synx_custom_get_status(struct synx_coredata *synx_obj, u32 status)
 {
 	u32 custom_status = status;
 	u32 parent_global_status =
@@ -982,7 +982,7 @@ static int synx_match_payload(struct synx_kernel_payload *cb_payload,
  * This function checks if the callback still exist in the reg_cbs_list
  * and queues the callback to kernel payload for dispatching it to client.
  */
-void synx_timer_handler(struct work_struct *cb_dispatch)
+static void synx_timer_handler(struct work_struct *cb_dispatch)
 {
 	struct synx_timer_cb_data *synx_timer_cb =
 		container_of(cb_dispatch, struct synx_timer_cb_data, cb_dispatch);
@@ -1038,7 +1038,7 @@ free:
 
 
 /* Timer Callback function. This will be called when timer expires */
-void synx_timer_cb(struct timer_list *data)
+static void synx_timer_cb(struct timer_list *data)
 {
 	struct synx_cb_data *synx_cb =
 		container_of(data, struct synx_cb_data, synx_timer);
@@ -2242,6 +2242,50 @@ fail:
 	return rc;
 }
 
+int synx_internal_get(struct synx_session *session,
+	struct synx_get_params *params)
+{
+	int rc = 0;
+
+	if (IS_ERR_OR_NULL(session) || IS_ERR_OR_NULL(params)) {
+		dprintk(SYNX_ERR, "invalid get params arguments\n");
+		return -SYNX_INVALID;
+	}
+
+	switch (params->type) {
+	case SYNX_GET_CLIENT_DATA:
+		dprintk(SYNX_ERR, " SYNX_GET_CLIENT_DATA is not supported\n");
+		return -SYNX_NOSUPPORT;
+
+	case SYNX_GET_STATUS_PARAMS:
+		params->status = synx_internal_get_status(session, params->h_synx);
+		dprintk(SYNX_VERB, "get status h_synx:%u status:%d\n",
+			params->h_synx, params->status);
+		if (params->status == -SYNX_INVALID)
+			return -SYNX_INVALID;
+		break;
+
+	case SYNX_GET_FENCE_PARAMS:
+		params->fence = synx_internal_get_fence(session, params->h_synx);
+		if (IS_ERR_OR_NULL(params->fence)) {
+			dprintk(SYNX_ERR, "failed to get nativefence h_synx:%u fence:0x%pK\n",
+				params->h_synx, params->fence);
+			return -SYNX_INVALID;
+		}
+		break;
+
+	case SYNX_GET_MAX_GLOBAL_FENCES:
+		params->max_global_fences = SYNX_GLOBAL_MAX_OBJS;
+		break;
+
+	default:
+		dprintk(SYNX_ERR, "synx get params type :0x%x is not supported\n", params->type);
+		rc = -SYNX_INVALID;
+	}
+
+	return rc;
+}
+
 static struct synx_map_entry *synx_handle_conversion(
 	struct synx_client *client,
 	u32 *h_synx, struct synx_map_entry *old_entry, uint64_t security_key)
@@ -3179,7 +3223,7 @@ int synx_deregister_ops(
 }
 EXPORT_SYMBOL(synx_deregister_ops);
 
-void synx_ipc_handler(struct work_struct *cb_dispatch)
+static void synx_ipc_handler(struct work_struct *cb_dispatch)
 {
 	struct synx_signal_cb *signal_cb =
 		container_of(cb_dispatch, struct synx_signal_cb, cb_dispatch);
@@ -3277,7 +3321,7 @@ int synx_internal_recover(enum synx_client_id id)
 }
 EXPORT_SYMBOL(synx_internal_recover);
 
-int synx_internal_notify_recover(enum synx_core_id id)
+static int synx_internal_notify_recover(enum synx_core_id id)
 {
 	if (IS_ERR_OR_NULL(hwfence_shared_ops.signal_fence)) {
 		dprintk(SYNX_ERR, "interop hwfence_signal_fence API not available");
@@ -3294,7 +3338,7 @@ int synx_internal_notify_recover(enum synx_core_id id)
 	return synx_global_recover_interop(id, &hwfence_shared_ops);
 }
 
-int synx_internal_signal_fence(enum synx_core_id id, bool is_core_ssr,
+static int synx_internal_signal_fence(enum synx_core_id id, bool is_core_ssr,
 	u32 h_synx, enum synx_signal_status status)
 {
 	if (id != SYNX_CORE_SOCCP) {
@@ -3388,6 +3432,7 @@ int synx_internal_init_ops(struct synx_ops *synx_ops)
 	synx_ops->get_fence = synx_internal_get_fence;
 	synx_ops->import = synx_internal_import;
 	synx_ops->get_status = synx_internal_get_status;
+	synx_ops->get = synx_internal_get;
 	synx_ops->merge = synx_internal_merge;
 	synx_ops->merge_n = synx_internal_merge_n;
 	synx_ops->wait = synx_internal_wait;
