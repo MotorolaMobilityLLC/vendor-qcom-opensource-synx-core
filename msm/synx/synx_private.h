@@ -296,6 +296,8 @@ int synx_internal_wait(struct synx_session *session, u32 h_synx, u64 timeout_ms)
 
 int synx_internal_get_status(struct synx_session *session, u32 h_synx);
 
+int synx_internal_get(struct synx_session *session, struct synx_get_params *params);
+
 int synx_internal_import(struct synx_session *session, struct synx_import_params *params);
 
 void *synx_internal_get_fence(struct synx_session *session, u32 h_synx);
