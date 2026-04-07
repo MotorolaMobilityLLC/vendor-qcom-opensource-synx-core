@@ -993,7 +993,7 @@ static int32_t ipcmem_init(struct ipclite_mem *ipcmem, struct device_node *pn)
 {
 	int ret = 0;
 	size_t toc_offset = 0, partition_offset = 0;
-	uint32_t remote_pid, custom_value = 0;
+	uint32_t remote_pid;
 	struct device_node *cn;
 	struct ipcmem_offsets *offsets;
 	struct ipcmem_toc_data *toc_data = &ipcmem->toc_data;
@@ -1025,9 +1025,15 @@ static int32_t ipcmem_init(struct ipclite_mem *ipcmem, struct device_node *pn)
 
 	partition_offset += IPCMEM_TOC_SIZE;
 	setup_global_partition(ipcmem, partition_offset);
-	ret = of_property_read_u32(pn, "global_par_custom_val", &custom_value);
+#if IS_ENABLED(CONFIG_EXTENSIBLE_GLCOREDATA)
+	{
+		/* global_par_custom_val is optional; absence leaves custom_value as 0 */
+		uint32_t custom_value = 0;
 
-	ipcmem->global_partition->hdr.custom_value = custom_value;
+		(void)of_property_read_u32(pn, "global_par_custom_val", &custom_value);
+		ipcmem->global_partition->hdr.custom_value = custom_value;
+	}
+#endif
 
 	/* Setup Partition info*/
 	offsets->partition_info = toc_offset += sizeof(struct ipcmem_partition_entry);
