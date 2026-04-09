@@ -244,6 +244,20 @@ int synx_global_clear_subscribed_core(u32 idx, enum synx_core_id id);
 u32 synx_global_get_status(u32 idx);
 
 /**
+ * synx_global_get_status_and_check_waiter - Get status of global entry and
+ * check if the given core is registered as a waiter
+ *
+ * @param idx       : Global entry index
+ * @param id        : Core ID to check waiter status for
+ * @param status    : Status of the global entry (filled by function)
+ * @param is_waiter : Set to true if the given core is a registered waiter
+ *
+ * @return SYNX_SUCCESS on success. Negative error on failure.
+ */
+int synx_global_get_status_and_check_waiter(u32 idx,
+	enum synx_core_id id, u32 *status, bool *is_waiter);
+
+/**
  * synx_global_test_status_set_wait - Check status and add core as waiter if not signaled
  *
  * This tests and adds the waiter in one atomic operation, to avoid
