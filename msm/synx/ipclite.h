@@ -99,6 +99,8 @@ enum ipclite_channel_status {
 	ACTIVE					= 2,
 };
 
+#define IPCLITE_DEBUG_HOST_COUNT 9
+
 enum ipclite_debug_level {
 	IPCLITE_ERR  = 0x0001,
 	IPCLITE_WARN = 0x0002,
@@ -147,12 +149,15 @@ struct ipclite_debug_info_overall {
 	uint32_t last_sigid_recv; //last received signal id
 };
 
-struct ipclite_debug_info {
+struct ipclite_debug_partition_hdr {
 	uint32_t debug_version;
 	uint32_t debug_level;
 	uint32_t debug_control;
 	uint32_t debug_dump;
 	uint32_t debug_log_index;
+	uint32_t debug_struct_offset;
+	uint32_t debug_inmem_offset;
+	uint32_t debug_inmem_logbuf_size;
 };
 
 struct ipclite_debug_inmem_buf {
@@ -161,7 +166,7 @@ struct ipclite_debug_inmem_buf {
 
 struct ipclite_debug_struct {
 	struct ipclite_debug_info_overall dbg_info_overall;
-	struct ipclite_debug_info_host dbg_info_host[IPCMEM_NUM_HOSTS];
+	struct ipclite_debug_info_host dbg_info_host[IPCLITE_DEBUG_HOST_COUNT];
 };
 
 /**
