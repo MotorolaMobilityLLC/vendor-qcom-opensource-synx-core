@@ -77,8 +77,8 @@ static ssize_t synx_table_read(struct file *file,
 	cur = dbuf;
 	end = cur + MAX_DBG_BUF_SIZE;
 
-	SYNX_CONSOLE_LOG(cur, end, "\n\tHandle ID start value : %d", lower_handle_id);
-	SYNX_CONSOLE_LOG(cur, end, "\n\tHandle ID end value : %d\n", upper_handle_id);
+	SYNX_CONSOLE_LOG(cur, end, "\n\th_synx start value : 0x%x", lower_handle_id);
+	SYNX_CONSOLE_LOG(cur, end, "\n\th_synx end value : 0x%x\n", upper_handle_id);
 
 	if (synx_columns & GLOBAL_HASHTABLE)
 		synx_debugfs_util_print_hash_table(&cur, &end, true);
@@ -99,7 +99,7 @@ static ssize_t synx_table_read(struct file *file,
 			 err_node, err_node_tmp,
 			 &dev->error_list, node) {
 			SYNX_CONSOLE_LOG(cur, end, "\n\tTime: %s - ", err_node->timestamp);
-			SYNX_CONSOLE_LOG(cur, end, "ID: %d - ", err_node->h_synx);
+			SYNX_CONSOLE_LOG(cur, end, "h_synx 0x%x - ", err_node->h_synx);
 			SYNX_CONSOLE_LOG(cur, end, "Code: %d", err_node->error_code);
 			list_del(&err_node->node);
 			kfree(err_node);

@@ -95,7 +95,7 @@ static void synx_global_print_data(
 {
 	int i = 0;
 
-	dprintk(SYNX_VERB, "%s: status %u, handle %u, refcount %u, h_hwfence %u",
+	dprintk(SYNX_VERB, "%s: status %u, h_synx 0x%x, refcount %u, h_hwfence %u",
 		func, synx_g_obj->status,
 		synx_g_obj->handle, synx_g_obj->refcount, synx_g_obj->h_hwfence);
 
@@ -396,7 +396,7 @@ int synx_global_init_coredata(u32 h_synx, u64 security_key)
 				"synx_g_obj->status %d,\n"
 				"synx_g_obj->refcount %d,\n"
 				"synx_g_obj->subscribers %d,\n"
-				"synx_g_obj->handle %u,\n"
+				"synx_g_obj->h_synx 0x%x,\n"
 				"synx_g_obj->num_child %d,\n"
 				"synx_g_obj->waiters %d,\n"
 				"synx_g_obj->h_hwfence %u,\n"
@@ -459,7 +459,7 @@ static int synx_global_get_waiting_cores_locked(
 		if (synx_g_obj->waiters & (1UL << i)) {
 			cores[i] = true;
 			dprintk(SYNX_VERB,
-				"waiting for handle %u/n",
+				"waiting for h_synx 0x%x/n",
 				synx_g_obj->handle);
 		}
 	}
@@ -573,7 +573,7 @@ int synx_global_fetch_handle_details(u32 idx, u32 *h_synx)
 	}
 
 	if (IS_ERR_OR_NULL(h_synx) || !synx_is_valid_idx(idx)) {
-		dprintk(SYNX_ERR, "invalid, h_synx:%pK, idx:%u\n", h_synx, idx);
+		dprintk(SYNX_ERR, "invalid, h_synx %pK, idx:%u\n", h_synx, idx);
 		return -SYNX_INVALID;
 	}
 
@@ -817,7 +817,7 @@ u32 synx_global_test_status_set_wait(u32 idx,
 		status = SYNX_STATE_ACTIVE;
 	}
 	else
-		dprintk(SYNX_DBG, "AON %llu handle 0x%x already signaled, status %u",
+		dprintk(SYNX_DBG, "AON %llu h_synx 0x%x already signaled, status %u",
 			synx_qtimer_get_ticks(), synx_g_obj->handle, synx_g_obj->status);
 	synx_gmem_unlock(idx, &flags);
 
@@ -856,7 +856,7 @@ int synx_global_test_status_set_parent_child_wait(u32 idx,
 	status = synx_g_obj->status;
 	if (synx_g_obj->num_child != 0) {
 		dprintk(SYNX_ERR,
-			"composite handle cannot be directly marked as waiting client.");
+			"composite h_synx cannot be directly marked as waiting client.");
 		synx_gmem_unlock(idx, &flags);
 		return -SYNX_INVALID;
 	}
@@ -895,7 +895,7 @@ int synx_global_test_status_set_parent_child_wait(u32 idx,
 			return status;
 		}
 	} else
-		dprintk(SYNX_DBG, "AON %llu handle 0x%x already signaled, status %u\n",
+		dprintk(SYNX_DBG, "AON %llu h_synx 0x%x already signaled, status %u\n",
 			synx_qtimer_get_ticks(), synx_g_obj->handle, synx_g_obj->status);
 	synx_gmem_unlock(idx, &flags);
 
@@ -960,7 +960,7 @@ int synx_global_update_status_core(u32 idx,
 			/* pending notification from  handles */
 			data = 0;
 			dprintk(SYNX_DBG,
-				"AON %llu child notified parent handle 0x%x, pending %u\n",
+				"AON %llu child notified parent h_synx 0x%x, pending %u\n",
 				synx_qtimer_get_ticks(), synx_g_obj->handle, synx_g_obj->num_child);
 		}
 	} else {
@@ -1007,9 +1007,9 @@ int synx_global_update_status_core(u32 idx,
 			if (!wait_cores[i])
 				continue;
 			dprintk(SYNX_DBG,
-				"AON %llu invoking ipc signal handle 0x%x, status %u\n",
+				"AON %llu invoking ipc signal h_synx 0x%x, status %u\n",
 				synx_qtimer_get_ticks(), synx_g_obj->handle, synx_g_obj->status);
-			dprintk(SYNX_TRACE, "B|%d|sending_intr AON %llu HANDLE 0x%x|\n",
+			dprintk(SYNX_TRACE, "B|%d|sending_intr AON %llu h_synx 0x%x|\n",
 				current->pid, synx_qtimer_get_ticks(), synx_g_obj->handle);
 			if (ipclite_msg_send(
 				synx_global_map_core_id(i),
@@ -1017,7 +1017,7 @@ int synx_global_update_status_core(u32 idx,
 				dprintk(SYNX_ERR,
 					"ipc signaling %llu to core %u failed\n",
 					data, i);
-			dprintk(SYNX_TRACE, "E|%d|sending_intr AON %llu HANDLE 0x%x|\n",
+			dprintk(SYNX_TRACE, "E|%d|sending_intr AON %llu h_synx 0x%x|\n",
 				current->pid, synx_qtimer_get_ticks(), synx_g_obj->handle);
 		}
 	}
@@ -1199,7 +1199,7 @@ int synx_global_merge(u32 *idx_list, u32 num_list, u32 p_idx)
 
 		if (i >= SYNX_GLOBAL_MAX_PARENTS) {
 			rc = -SYNX_NOMEM;
-			dprintk(SYNX_ERR, "Number of parents exceeded the limit for handle %u\n",
+			dprintk(SYNX_ERR, "Number of parents exceeded the limit for h_synx 0x%x\n",
 				synx_g_obj->handle);
 			synx_gmem_unlock(idx, &flags);
 			goto fail;
@@ -1377,7 +1377,7 @@ int synx_global_test_status_update_coredata(u32 idx,
 	synx_g_obj = synx_fetch_global_coredata_object(idx);
 	synx_global_print_data(synx_g_obj, __func__);
 	status = synx_g_obj->status;
-	/* if handle is still ACTIVE */
+	/* if h_synx is still ACTIVE */
 	if (status == SYNX_STATE_ACTIVE || synx_g_obj->num_child != 0) {
 		synx_g_obj->refcount++;
 		synx_g_obj->subscribers |= (1UL << id);
@@ -1387,7 +1387,7 @@ int synx_global_test_status_update_coredata(u32 idx,
 		status = SYNX_STATE_ACTIVE;
 	}
 	else
-		dprintk(SYNX_VERB, "handle %u already signaled %u",
+		dprintk(SYNX_VERB, "h_synx 0x%x already signaled %u",
 			synx_g_obj->handle, synx_g_obj->status);
 	synx_gmem_unlock(idx, &flags);
 
@@ -1452,7 +1452,7 @@ int synx_global_recover_index(enum synx_core_id core_id, bool global_unlock,
 		dprintk(SYNX_MEM, "released global idx %u\n", idx);
 	}
 
-	dprintk(SYNX_INFO, "h_synx %u, h_hwfence %u, curr state %u, status %u",
+	dprintk(SYNX_INFO, "h_synx 0x%x, h_hwfence %u, curr state %u, status %u",
 		h_synx, h_hwfence, state, status);
 
 	return rc;

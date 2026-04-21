@@ -158,7 +158,7 @@ void synx_external_callback(s32 sync_obj, int status, void *data)
 	signal_cb->flag = SYNX_SIGNAL_FROM_CALLBACK;
 
 	dprintk(SYNX_DBG,
-		"AON %llu external callback from %d on handle 0x%x status %d\n",
+		"AON %llu external callback from %d on h_synx 0x%x status %d\n",
 		synx_qtimer_get_ticks(), sync_obj, signal_cb->handle, status);
 
 	/*
@@ -181,7 +181,7 @@ static void synx_fence_enable_handler(struct work_struct *cb_dispatch)
 	struct synx_coredata *synx_obj;
 
 	h_synx = synx_util_get_fence_entry((u64)fence, true);
-	dprintk(SYNX_TRACE, "B|%d|%s AON %llu HANDLE 0x%x|\n",
+	dprintk(SYNX_TRACE, "B|%d|%s AON %llu h_synx 0x%x|\n",
 		current->pid, __func__, synx_qtimer_get_ticks(), h_synx);
 
 	if (h_synx && synx_util_is_global_handle(h_synx)) {
@@ -189,7 +189,7 @@ static void synx_fence_enable_handler(struct work_struct *cb_dispatch)
 		entry = synx_util_get_map_entry(h_synx);
 		if (IS_ERR_OR_NULL(entry) || IS_ERR_OR_NULL(entry->synx_obj)) {
 			if (__ratelimit(&synx_ratelimit_state))
-				dprintk(SYNX_WARN, "Invalid map entry for h_synx %d\n", h_synx);
+				dprintk(SYNX_WARN, "invalid map entry for h_synx 0x%x\n", h_synx);
 			goto free;
 		}
 		synx_obj = entry->synx_obj;
@@ -197,7 +197,7 @@ static void synx_fence_enable_handler(struct work_struct *cb_dispatch)
 		if (IS_ERR_OR_NULL(synx_obj->fence) || synx_obj->fence != fence) {
 			if (__ratelimit(&synx_ratelimit_state))
 				dprintk(SYNX_WARN,
-					"h_synx %u has stale fence entry, new %pK old %pK\n",
+					"h_synx 0x%x has stale fence entry, new %pK old %pK\n",
 					h_synx, synx_obj->fence, fence);
 			goto bail;
 		}
@@ -226,7 +226,7 @@ static void synx_fence_enable_handler(struct work_struct *cb_dispatch)
 		status = synx_global_test_status_set_parent_child_wait(
 			idx, SYNX_CORE_APSS);
 		dprintk(SYNX_DBG,
-			"AON %llu handle 0x%x mark core as waiter fence %pK status %u\n",
+			"AON %llu h_synx 0x%x mark core as waiter fence %pK status %u\n",
 			synx_qtimer_get_ticks(), h_synx, fence, status);
 		if (status != SYNX_STATE_ACTIVE) {
 			/*
@@ -243,7 +243,7 @@ bail:
 
 free:
 	kfree(synx_fence_enable_cb);
-	dprintk(SYNX_TRACE, "E|%d|%s AON %llu HANDLE 0x%x|\n",
+	dprintk(SYNX_TRACE, "E|%d|%s AON %llu h_synx 0x%x|\n",
 		current->pid, __func__, synx_qtimer_get_ticks(), h_synx);
 }
 
@@ -253,12 +253,12 @@ static bool synx_fence_enable_signaling(struct dma_fence *fence)
 	u32 h_synx = synx_util_get_fence_entry((u64)fence, true);
 	struct synx_fence_enable_data *synx_fence_enable_cb;
 
-	dprintk(SYNX_TRACE, "B|%d|%s AON %llu HANDLE 0x%x FENCE %pK|\n",
+	dprintk(SYNX_TRACE, "B|%d|%s AON %llu h_synx 0x%x FENCE %pK|\n",
 		current->pid, __func__, synx_qtimer_get_ticks(), h_synx, fence);
 	synx_fence_enable_cb = kzalloc(sizeof(*synx_fence_enable_cb), GFP_ATOMIC);
 	if (IS_ERR_OR_NULL(synx_fence_enable_cb)) {
 		dprintk(SYNX_ERR, "Cannot allocate memory\n");
-		dprintk(SYNX_TRACE, "E|%d|%s AON %llu HANDLE 0x%x FENCE %pK|\n",
+		dprintk(SYNX_TRACE, "E|%d|%s AON %llu h_synx 0x%x FENCE %pK|\n",
 			current->pid, __func__, synx_qtimer_get_ticks(), h_synx, fence);
 		return true;
 	}
@@ -270,7 +270,7 @@ static bool synx_fence_enable_signaling(struct dma_fence *fence)
 	INIT_WORK(&synx_fence_enable_cb->cb_dispatch, synx_fence_enable_handler);
 	queue_work(synx_impl_dev->wq_cb, &synx_fence_enable_cb->cb_dispatch);
 
-	dprintk(SYNX_TRACE, "E|%d|%s AON %llu HANDLE 0x%x FENCE %pK|\n",
+	dprintk(SYNX_TRACE, "E|%d|%s AON %llu h_synx 0x%x FENCE %pK|\n",
 		current->pid, __func__, synx_qtimer_get_ticks(), h_synx, fence);
 	return true;
 }
@@ -311,21 +311,21 @@ void *synx_internal_get_fence(struct synx_session *session,
 		return NULL;
 	}
 
-	dprintk(SYNX_TRACE, "B|%d|%s AON %llu HANDLE 0x%x|\n",
+	dprintk(SYNX_TRACE, "B|%d|%s AON %llu h_synx 0x%x|\n",
 		current->pid, __func__, synx_qtimer_get_ticks(), h_synx);
 	synx_data = synx_util_acquire_handle(client, h_synx);
 	synx_obj = synx_util_obtain_object(synx_data);
 	if (IS_ERR_OR_NULL(synx_obj) ||
 		 IS_ERR_OR_NULL(synx_obj->fence)) {
 		dprintk(SYNX_ERR,
-			"[sess :%llu] invalid handle access %u\n",
+			"[sess :%llu] invalid access h_synx 0x%x\n",
 			client->id, h_synx);
 		goto fail;
 	}
 
 	mutex_lock(&synx_obj->obj_lock);
 	fence = synx_obj->fence;
-	dprintk(SYNX_DBG, "AON %llu handle 0x%x [sess :%llu], get fence :%pK\n",
+	dprintk(SYNX_DBG, "AON %llu h_synx 0x%x [sess :%llu], get fence :%pK\n",
 		synx_qtimer_get_ticks(), h_synx, client->id, fence);
 	/* obtain an additional reference to the fence */
 	dma_fence_get(fence);
@@ -334,7 +334,7 @@ void *synx_internal_get_fence(struct synx_session *session,
 fail:
 	synx_util_release_handle(synx_data);
 	synx_put_client(client);
-	dprintk(SYNX_TRACE, "E|%d|%s AON %llu HANDLE 0x%x|\n",
+	dprintk(SYNX_TRACE, "E|%d|%s AON %llu h_synx 0x%x|\n",
 		current->pid, __func__, synx_qtimer_get_ticks(), h_synx);
 	return fence;
 }
@@ -368,7 +368,7 @@ static int synx_native_check_bind(struct synx_client *client,
 			&h_synx, entry);
 	if (rc != SYNX_SUCCESS) {
 		dprintk(SYNX_ERR,
-			"[sess :%llu] new handle init failed\n",
+			"[sess :%llu] new h_synx init failed\n",
 			client->id);
 		goto fail;
 	}
@@ -406,7 +406,7 @@ static int synx_native_create_core(struct synx_client *client,
 			&synx_fence_ops, client->dma_context, security_key, is_reusable);
 	if (rc) {
 		dprintk(SYNX_ERR,
-			"[sess :%llu] handle allocation failed\n",
+			"[sess :%llu] h_synx allocation failed\n",
 			client->id);
 		kfree(synx_obj);
 		goto fail;
@@ -431,14 +431,14 @@ static int synx_native_create_core(struct synx_client *client,
 			params->h_synx, map_entry);
 	if (rc < 0) {
 		dprintk(SYNX_ERR,
-			"[sess :%llu] unable to init new handle\n",
+			"[sess :%llu] unable to init new h_synx\n",
 			client->id);
 		synx_util_release_map_entry(map_entry);
 		goto fail;
 	}
 
 	dprintk(SYNX_DBG,
-		"AON %llu [sess :%llu][%s] allocated handle 0x%x name %s map_entry %pK, fence %pK\n",
+		"AON %llu [sess :%llu][%s] allocated h_synx 0x%x name %s map_entry %pK, fence %pK\n",
 		synx_qtimer_get_ticks(), client->id, client->name, *params->h_synx, params->name,
 		map_entry->synx_obj, map_entry->synx_obj->fence);
 	return SYNX_SUCCESS;
@@ -462,7 +462,7 @@ int synx_internal_create(struct synx_session *session,
 
 	if (params->flags & SYNX_CREATE_DMA_FENCE) {
 		dprintk(SYNX_ERR,
-			"handle create with native fence not supported\n");
+			"h_synx create with native fence not supported\n");
 		return -SYNX_NOSUPPORT;
 	}
 
@@ -502,7 +502,7 @@ int synx_internal_create(struct synx_session *session,
 					continue;
 				} else if (rc != SYNX_SUCCESS) {
 					dprintk(SYNX_ERR,
-						"allocating handle failed=%d", rc);
+						"allocating h_synx failed=%d", rc);
 					synx_native_release_core(client, *params->h_synx);
 					break;
 				}
@@ -523,7 +523,7 @@ int synx_internal_create(struct synx_session *session,
 
 		if (rc == SYNX_SUCCESS)
 			dprintk(SYNX_VERB,
-				"[sess :%llu] handle allocated %u\n",
+				"[sess :%llu] h_synx allocated 0x%x\n",
 				client->id, *params->h_synx);
 
 		break;
@@ -618,7 +618,7 @@ static int synx_native_signal_core(struct synx_coredata *synx_obj,
 		}
 		h_synx = synx_util_get_fence_entry((u64)synx_obj->fence, 1);
 		dprintk(SYNX_DBG,
-			"AON %llu handle 0x%x signal external sync: %d, type: %u, status: %u\n",
+			"AON %llu h_synx 0x%x signal external sync: %d, type: %u, status: %u\n",
 			synx_qtimer_get_ticks(), h_synx, sync_id, type, status);
 		/* optional function to enable external signaling */
 		if (bind_ops->enable_signaling) {
@@ -661,7 +661,7 @@ int synx_native_signal_fence(struct synx_coredata *synx_obj,
 	}
 
 	if (synx_util_is_merged_object(synx_obj)) {
-		dprintk(SYNX_ERR, "signaling a composite handle\n");
+		dprintk(SYNX_ERR, "signaling a composite h_synx\n");
 		return -SYNX_INVALID;
 	}
 
@@ -708,7 +708,7 @@ int synx_native_signal_fence(struct synx_coredata *synx_obj,
 			/* set fence error to model {signal w/ error} */
 			if (status != SYNX_STATE_SIGNALED_SUCCESS)
 				dma_fence_set_error(synx_obj->fence, -status);
-			dprintk(SYNX_TRACE, "B|%d|signal_dma_fence AON %llu HANDLE 0x%x|\n",
+			dprintk(SYNX_TRACE, "B|%d|signal_dma_fence AON %llu h_synx 0x%x|\n",
 				current->pid, synx_qtimer_get_ticks(), h_synx);
 			#if (KERNEL_VERSION(7, 0, 0) <= LINUX_VERSION_CODE)
 			dma_fence_signal_locked(synx_obj->fence);
@@ -719,7 +719,7 @@ int synx_native_signal_fence(struct synx_coredata *synx_obj,
 					"signaling fence %pK failed=%d\n",
 					synx_obj->fence, rc);
 			#endif
-			dprintk(SYNX_TRACE, "E|%d|signal_dma_fence AON %llu HANDLE 0x%x|\n",
+			dprintk(SYNX_TRACE, "E|%d|signal_dma_fence AON %llu h_synx 0x%x|\n",
 				current->pid, synx_qtimer_get_ticks(), h_synx);
 		}
 		spin_unlock_irqrestore(synx_obj->fence->lock, flags);
@@ -790,7 +790,7 @@ static u32 synx_get_child_status(struct synx_coredata *synx_obj)
 
 		fence_entry = synx_util_get_map_entry(h_child);
 		if (IS_ERR_OR_NULL(fence_entry) || IS_ERR_OR_NULL(fence_entry->synx_obj)) {
-			dprintk(SYNX_ERR, "Invalid handle access %u", h_child);
+			dprintk(SYNX_ERR, "invalid access h_synx 0x%x", h_child);
 			goto bail;
 		}
 		synx_child_obj = fence_entry->synx_obj;
@@ -803,7 +803,7 @@ static u32 synx_get_child_status(struct synx_coredata *synx_obj)
 		mutex_unlock(&synx_child_obj->obj_lock);
 		synx_util_release_map_entry(fence_entry);
 
-		dprintk(SYNX_VERB, "Child handle %u status %d", h_child, child_status);
+		dprintk(SYNX_VERB, "Child h_synx 0x%x status %d", h_child, child_status);
 		if (child_status != SYNX_STATE_ACTIVE &&
 			(status == SYNX_DMA_FENCE_STATE_MAX - 1 ||
 			(child_status > SYNX_STATE_SIGNALED_SUCCESS &&
@@ -850,13 +850,13 @@ void synx_signal_handler(struct work_struct *cb_dispatch)
 	u32 h_synx = signal_cb->handle;
 	u32 status = signal_cb->status;
 
-	dprintk(SYNX_TRACE, "B|%d|%s AON %llu HANDLE 0x%x|\n",
+	dprintk(SYNX_TRACE, "B|%d|%s AON %llu h_synx 0x%x|\n",
 		current->pid, __func__, synx_qtimer_get_ticks(), h_synx);
 
 	if (signal_cb->flag & SYNX_SIGNAL_FROM_FENCE) {
 		status = synx_custom_get_status(synx_obj, status);
 		dprintk(SYNX_VERB,
-			"handle %d will be updated with status %d\n",
+			"h_synx 0x%x will be updated with status %d\n",
 			h_synx, status);
 	}
 
@@ -871,7 +871,7 @@ void synx_signal_handler(struct work_struct *cb_dispatch)
 				false, SYNX_NO_CLIENT_DATA);
 			if (rc != SYNX_SUCCESS)
 				dprintk(SYNX_ERR,
-					"global status update of %u failed=%d\n",
+					"global status update of h_synx 0x%x failed=%d\n",
 					h_synx, rc);
 		}
 		/*
@@ -891,22 +891,22 @@ void synx_signal_handler(struct work_struct *cb_dispatch)
 	 */
 	if (IS_ERR_OR_NULL(synx_obj)) {
 		if (__ratelimit(&synx_ratelimit_state)) {
-			dprintk(SYNX_WARN, "handle 0x%x has no local clients\n", h_synx);
+			dprintk(SYNX_WARN, "h_synx 0x%x has no local clients\n", h_synx);
 		}
 		dprintk(SYNX_DBG,
-			"AON %llu signal handle 0x%x early exit, no local clients, final_status %u\n",
+			"AON %llu signal h_synx 0x%x early exit, no local clients, final_status %u\n",
 			synx_qtimer_get_ticks(), h_synx, status);
 		dprintk(SYNX_MEM, "signal cb destroyed %pK\n",
 			signal_cb);
 		kfree(signal_cb);
-		dprintk(SYNX_TRACE, "E|%d|%s AON %llu HANDLE 0x%x|\n",
+		dprintk(SYNX_TRACE, "E|%d|%s AON %llu h_synx 0x%x|\n",
 			current->pid, __func__, synx_qtimer_get_ticks(), h_synx);
 		return;
 	}
 
 	if (rc != SYNX_SUCCESS) {
 		dprintk(SYNX_ERR,
-			"global status update for %u failed=%d\n",
+			"global status update for h_synx 0x%x failed=%d\n",
 			h_synx, rc);
 		goto fail;
 	}
@@ -923,7 +923,7 @@ void synx_signal_handler(struct work_struct *cb_dispatch)
 	if (rc != SYNX_SUCCESS) {
 		mutex_unlock(&synx_obj->obj_lock);
 		dprintk(SYNX_ERR,
-			"failed to signal fence %u with err=%d\n",
+			"failed to signal h_synx 0x%x with err=%d\n",
 			h_synx, rc);
 		goto fail;
 	}
@@ -937,7 +937,7 @@ void synx_signal_handler(struct work_struct *cb_dispatch)
 
 	if (rc != SYNX_SUCCESS)
 		dprintk(SYNX_ERR,
-			"internal signaling %u failed=%d",
+			"internal signaling h_synx 0x%x failed=%d",
 			h_synx, rc);
 
 fail:
@@ -946,9 +946,9 @@ fail:
 	dprintk(SYNX_MEM, "signal cb destroyed %pK\n", signal_cb);
 	if (!IS_REUSABLE_FENCE(h_synx))
 		kfree(signal_cb);
-	dprintk(SYNX_DBG, "AON %llu signal handle 0x%x dispatch complete=%d, final_status %u\n",
+	dprintk(SYNX_DBG, "AON %llu signal h_synx 0x%x dispatch complete=%d, final_status %u\n",
 		synx_qtimer_get_ticks(), h_synx, rc, status);
-	dprintk(SYNX_TRACE, "E|%d|%s AON %llu HANDLE 0x%x|\n",
+	dprintk(SYNX_TRACE, "E|%d|%s AON %llu h_synx 0x%x|\n",
 		current->pid, __func__, synx_qtimer_get_ticks(), h_synx);
 }
 
@@ -961,14 +961,14 @@ void synx_fence_callback(struct dma_fence *fence,
 		container_of(cb, struct synx_signal_cb, fence_cb);
 	u32 h_synx = signal_cb->handle;
 
-	dprintk(SYNX_TRACE, "B|%d|%s AON %llu HANDLE 0x%x|\n",
+	dprintk(SYNX_TRACE, "B|%d|%s AON %llu h_synx 0x%x|\n",
 		current->pid, __func__, synx_qtimer_get_ticks(), h_synx);
 
 	/* other signal_cb members would be set during cb registration */
 	status = dma_fence_get_status_locked(fence);
 
 	dprintk(SYNX_DBG,
-		"AON %llu handle 0x%x callback from external fence %pK status %d\n",
+		"AON %llu h_synx 0x%x callback from external fence %pK status %d\n",
 		synx_qtimer_get_ticks(), h_synx, fence, status);
 
 	/*
@@ -990,7 +990,7 @@ void synx_fence_callback(struct dma_fence *fence,
 	INIT_WORK(&signal_cb->cb_dispatch, synx_signal_handler);
 	queue_work(synx_impl_dev->wq_cb, &signal_cb->cb_dispatch);
 
-	dprintk(SYNX_TRACE, "E|%d|%s AON %llu HANDLE 0x%x|\n",
+	dprintk(SYNX_TRACE, "E|%d|%s AON %llu h_synx 0x%x|\n",
 		current->pid, __func__, synx_qtimer_get_ticks(), h_synx);
 }
 EXPORT_SYMBOL(synx_fence_callback);
@@ -1003,7 +1003,7 @@ static int synx_signal_offload_job(
 	int rc = SYNX_SUCCESS;
 	struct synx_signal_cb *signal_cb;
 
-	dprintk(SYNX_TRACE, "B|%d|%s AON %llu HANDLE 0x%x|\n",
+	dprintk(SYNX_TRACE, "B|%d|%s AON %llu h_synx 0x%x|\n",
 		current->pid, __func__, synx_qtimer_get_ticks(), h_synx);
 	signal_cb = kzalloc(sizeof(*signal_cb), GFP_ATOMIC);
 	if (IS_ERR_OR_NULL(signal_cb)) {
@@ -1025,14 +1025,14 @@ static int synx_signal_offload_job(
 	signal_cb->flag = SYNX_SIGNAL_FROM_CLIENT;
 
 	dprintk(SYNX_VERB,
-		"[sess :%llu] signal work queued for %u\n",
+		"[sess :%llu] signal work queued for h_synx 0x%x\n",
 		client->id, h_synx);
 
 	INIT_WORK(&signal_cb->cb_dispatch, synx_signal_handler);
 	queue_work(synx_impl_dev->wq_cb, &signal_cb->cb_dispatch);
 
 fail:
-	dprintk(SYNX_TRACE, "E|%d|%s AON %llu HANDLE 0x%x|\n",
+	dprintk(SYNX_TRACE, "E|%d|%s AON %llu h_synx 0x%x|\n",
 		current->pid, __func__, synx_qtimer_get_ticks(), h_synx);
 	return rc;
 }
@@ -1044,7 +1044,7 @@ static int synx_native_signal_handle_core(struct synx_client *client,
 	struct synx_handle_coredata *synx_data = NULL;
 	struct synx_coredata *synx_obj;
 
-	dprintk(SYNX_TRACE, "B|%d|%s AON %llu HANDLE 0x%x|\n",
+	dprintk(SYNX_TRACE, "B|%d|%s AON %llu h_synx 0x%x|\n",
 		current->pid, __func__, synx_qtimer_get_ticks(), params->h_synx);
 	synx_data = synx_util_acquire_handle(client, params->h_synx);
 	synx_obj = synx_util_obtain_object(synx_data);
@@ -1052,7 +1052,7 @@ static int synx_native_signal_handle_core(struct synx_client *client,
 	if (IS_ERR_OR_NULL(synx_obj) ||
 			IS_ERR_OR_NULL(synx_obj->fence)) {
 		dprintk(SYNX_ERR,
-			"[sess :%llu] invalid handle access %u\n",
+			"[sess :%llu] invalid access h_synx 0x%x\n",
 			client->id, params->h_synx);
 		rc = -SYNX_INVALID;
 		goto fail;
@@ -1083,7 +1083,7 @@ static int synx_native_signal_handle_core(struct synx_client *client,
 
 	if (rc != SYNX_SUCCESS) {
 		mutex_unlock(&synx_obj->obj_lock);
-		dprintk(SYNX_ERR, "[sess :%llu] status update %d failed=%d\n",
+		dprintk(SYNX_ERR, "[sess :%llu] status update h_synx 0x%x failed=%d\n",
 			client->id, params->h_synx, rc);
 		goto fail;
 	}
@@ -1100,18 +1100,18 @@ static int synx_native_signal_handle_core(struct synx_client *client,
 	rc = synx_native_signal_fence(synx_obj, params->status);
 	if (rc != SYNX_SUCCESS) {
 		dprintk(SYNX_ERR,
-			"AON %llu [sess :%llu] signaling 0x%x failed=%d, status %u\n",
+			"AON %llu [sess :%llu] signaling h_synx 0x%x failed=%d, status %u\n",
 			synx_qtimer_get_ticks(), client->id, params->h_synx, rc, params->status);
 	} else {
 		dprintk(SYNX_DBG,
-			"AON %llu [sess :%llu] signaling 0x%x success, status %u\n",
+			"AON %llu [sess :%llu] signaling h_synx 0x%x success, status %u\n",
 			synx_qtimer_get_ticks(), client->id, params->h_synx, params->status);
 	}
 	mutex_unlock(&synx_obj->obj_lock);
 
 fail:
 	synx_util_release_handle(synx_data);
-	dprintk(SYNX_TRACE, "E|%d|%s AON %llu HANDLE 0x%x|\n",
+	dprintk(SYNX_TRACE, "E|%d|%s AON %llu h_synx 0x%x|\n",
 		current->pid, __func__, synx_qtimer_get_ticks(), params->h_synx);
 	return rc;
 }
@@ -1131,7 +1131,7 @@ int synx_internal_signal(struct synx_session *session, u32 h_synx, enum synx_sig
 		return -SYNX_INVALID;
 	}
 
-	dprintk(SYNX_TRACE, "B|%d|%s AON %llu HANDLE 0x%x|\n",
+	dprintk(SYNX_TRACE, "B|%d|%s AON %llu h_synx 0x%x|\n",
 		current->pid, __func__, synx_qtimer_get_ticks(), h_synx);
 	if (status <= SYNX_STATE_ACTIVE ||
 			!(status == SYNX_STATE_SIGNALED_SUCCESS ||
@@ -1150,12 +1150,12 @@ int synx_internal_signal(struct synx_session *session, u32 h_synx, enum synx_sig
 
 	rc = synx_native_signal_handle_core(client, &params);
 	if (rc)
-		dprintk(SYNX_ERR, "[sess :%llu] signal failed for handle %u, rc %d\n",
+		dprintk(SYNX_ERR, "[sess :%llu] signal failed for h_synx 0x%x, rc %d\n",
 			client->id, h_synx, rc);
 
 fail:
 	synx_put_client(client);
-	dprintk(SYNX_TRACE, "E|%d|%s AON %llu HANDLE 0x%x|\n",
+	dprintk(SYNX_TRACE, "E|%d|%s AON %llu h_synx 0x%x|\n",
 		current->pid, __func__, synx_qtimer_get_ticks(), h_synx);
 	return rc;
 }
@@ -1205,13 +1205,13 @@ int synx_internal_signal_n(struct synx_session *session, struct synx_signal_n_pa
 			result = synx_native_signal_handle_core(client, &param);
 			if (result) {
 				dprintk(SYNX_ERR,
-					"[sess :%llu] signal failed hsynx %u rc %d\n",
+					"[sess :%llu] signal failed h_synx 0x%x rc %d\n",
 					client->id, params->arr.list[idx].h_synx, result);
 				if (!rc)
 					rc = result;
 			} else {
 				dprintk(SYNX_VERB,
-					"[sess :%llu] signal successful, hsynx %u\n",
+					"[sess :%llu] signal successful, h_synx 0x%x\n",
 					client->id, params->arr.list[idx].h_synx);
 			}
 		}
@@ -1234,10 +1234,10 @@ int synx_internal_signal_n(struct synx_session *session, struct synx_signal_n_pa
 		param.signal_idx = params->indv.signal_idx;
 		rc = synx_native_signal_handle_core(client, &param);
 		if (rc) {
-			dprintk(SYNX_ERR, "[sess :%llu] signal failed hsynx %u, rc %d\n",
+			dprintk(SYNX_ERR, "[sess :%llu] signal failed h_synx 0x%x, rc %d\n",
 				client->id, params->indv.h_synx, rc);
 		} else {
-			dprintk(SYNX_VERB, "[sess :%llu] signal successful, hsynx %u\n",
+			dprintk(SYNX_VERB, "[sess :%llu] signal successful, h_synx 0x%x\n",
 				client->id, params->indv.h_synx);
 		}
 	}
@@ -1305,7 +1305,7 @@ static void synx_timer_handler(struct work_struct *cb_dispatch)
 	synx_obj = synx_util_obtain_object(synx_data);
 	if (IS_ERR_OR_NULL(synx_obj)) {
 		dprintk(SYNX_ERR,
-			"[sess : %pK] invalid handle access 0x%x\n",
+			"[sess : %pK] invalid access h_synx 0x%x\n",
 			synx_timer_cb->session, synx_timer_cb->h_synx);
 		goto fail;
 	}
@@ -1323,10 +1323,10 @@ static void synx_timer_handler(struct work_struct *cb_dispatch)
 			del_timer(&synx_cb->synx_timer);
 #endif
 			list_del_init(&synx_cb->node);
-			dprintk(SYNX_TRACE, "B|%d|Callback_timed_out AON %llu HANDLE 0x%x|\n",
+			dprintk(SYNX_TRACE, "B|%d|Callback_timed_out AON %llu h_synx 0x%x|\n",
 				current->pid, synx_qtimer_get_ticks(), synx_cb->h_synx);
 			queue_work(synx_impl_dev->wq_cb, &synx_cb->cb_dispatch);
-			dprintk(SYNX_TRACE, "E|%d|Callback_timed_out AON %llu HANDLE 0x%x|\n",
+			dprintk(SYNX_TRACE, "E|%d|Callback_timed_out AON %llu h_synx 0x%x|\n",
 				current->pid, synx_qtimer_get_ticks(), synx_cb->h_synx);
 			break;
 		}
@@ -1401,7 +1401,7 @@ static int synx_native_async_wait_core(struct synx_session *session,
 	synx_obj = synx_util_obtain_object(synx_data);
 	if (IS_ERR_OR_NULL(synx_obj)) {
 		dprintk(SYNX_ERR,
-			"[sess :%llu] invalid handle access %u\n",
+			"[sess :%llu] invalid access h_synx 0x%x\n",
 			client->id, params->h_synx);
 		rc = -SYNX_INVALID;
 		goto fail;
@@ -1464,7 +1464,7 @@ static int synx_native_async_wait_core(struct synx_session *session,
 	if (status == SYNX_STATE_ACTIVE) {
 		list_add(&synx_cb->node, &synx_obj->reg_cbs_list);
 		dprintk(SYNX_DBG,
-			"AON %llu [sess :%llu] callback added for handle 0x%x\n",
+			"AON %llu [sess :%llu] callback added for h_synx 0x%x\n",
 			synx_qtimer_get_ticks(), client->id, params->h_synx);
 		synx_cb->timeout = params->timeout_ms;
 		if (params->timeout_ms != SYNX_NO_TIMEOUT) {
@@ -1474,7 +1474,7 @@ static int synx_native_async_wait_core(struct synx_session *session,
 					"[sess :%llu] timer start failed - synx_cb: %p",
 					client->id, synx_cb);
 				dprintk(SYNX_ERR,
-					"params->timeout_ms: 0x%llx, handle: 0x%x, ret : %d\n",
+					"params->timeout_ms: 0x%llx, h_synx 0x%x, ret : %d\n",
 					params->timeout_ms, params->h_synx, rc);
 				goto release;
 			}
@@ -1484,7 +1484,7 @@ static int synx_native_async_wait_core(struct synx_session *session,
 			list_add(&synx_cb->node, &synx_obj->reg_cbs_list);
 		synx_cb->status = status;
 		dprintk(SYNX_DBG,
-			"AON %llu [sess :%llu] callback queued for handle 0x%x\n",
+			"AON %llu [sess :%llu] callback queued for h_synx 0x%x\n",
 			synx_qtimer_get_ticks(), client->id, params->h_synx);
 		queue_work(synx_impl_dev->wq_cb,
 			&synx_cb->cb_dispatch);
@@ -1518,7 +1518,7 @@ static int synx_native_cancel_async_wait_core(struct synx_session *session,
 	synx_obj = synx_util_obtain_object(synx_data);
 	if (IS_ERR_OR_NULL(synx_obj)) {
 		dprintk(SYNX_ERR,
-			"[sess :%llu] invalid handle access %u\n",
+			"[sess :%llu] invalid access h_synx 0x%x\n",
 			client->id, params->h_synx);
 		rc = -SYNX_INVALID;
 		goto fail;
@@ -1546,7 +1546,7 @@ static int synx_native_cancel_async_wait_core(struct synx_session *session,
 	if (!IS_REUSABLE_FENCE(params->h_synx)) {
 		if (status != SYNX_STATE_ACTIVE) {
 			dprintk(SYNX_ERR,
-				"handle 0x%x already signaled or timed out, cannot cancel\n",
+				"h_synx 0x%x already signaled or timed out, cannot cancel\n",
 				params->h_synx);
 			rc = -SYNX_INVALID;
 			goto release;
@@ -1598,7 +1598,7 @@ static int synx_native_cancel_async_wait_core(struct synx_session *session,
 			/* no cancellation cb */
 			if (synx_util_clear_cb_entry(client, cb_payload))
 				dprintk(SYNX_ERR,
-					"[sess :%llu] error clearing cb %u\n",
+					"[sess :%llu] error clearing cb h_synx 0x%x\n",
 					client->id, params->h_synx);
 			list_del_init(&synx_cb->node);
 			kfree(synx_cb);
@@ -1611,13 +1611,13 @@ static int synx_native_cancel_async_wait_core(struct synx_session *session,
 
 	if (!match_found) {
 		dprintk(SYNX_ERR,
-			"[sess :%llu], cb_payload match not found, h_synx :%u\n",
+			"[sess :%llu], cb_payload match not found, h_synx 0x%x\n",
 			client->id, params->h_synx);
 		rc = -SYNX_INVALID;
 		goto release;
 	}
 	dprintk(SYNX_DBG,
-		"AON %llu handle 0x%x [sess :%llu], cancel async wait cb success\n",
+		"AON %llu h_synx 0x%x [sess :%llu], cancel async wait cb success\n",
 		synx_qtimer_get_ticks(), params->h_synx, client->id);
 
 release:
@@ -1643,18 +1643,19 @@ int synx_internal_async_wait(struct synx_session *session,
 		return -SYNX_INVALID;
 	}
 
-	dprintk(SYNX_TRACE, "B|%d|%s AON %llu HANDLE 0x%x|\n",
+	dprintk(SYNX_TRACE, "B|%d|%s AON %llu h_synx 0x%x|\n",
 		current->pid, __func__, synx_qtimer_get_ticks(), params->h_synx);
 	rc = synx_native_async_wait_core(session, client, params, false);
 	if (rc) {
-		dprintk(SYNX_ERR, "AON %llu [sess :%llu] async wait failed for handle %u, rc %d\n",
+		dprintk(SYNX_ERR,
+			"AON %llu [sess :%llu] async wait failed for h_synx 0x%x, rc %d\n",
 			synx_qtimer_get_ticks(), client->id, params->h_synx, rc);
 	} else {
-		dprintk(SYNX_DBG, "AON %llu [sess :%llu] async wait successful, handle %u\n",
+		dprintk(SYNX_DBG, "AON %llu [sess :%llu] async wait successful, h_synx 0x%x\n",
 			synx_qtimer_get_ticks(), client->id, params->h_synx);
 	}
 	synx_put_client(client);
-	dprintk(SYNX_TRACE, "E|%d|%s AON %llu HANDLE 0x%x|\n",
+	dprintk(SYNX_TRACE, "E|%d|%s AON %llu h_synx 0x%x|\n",
 		current->pid, __func__, synx_qtimer_get_ticks(), params->h_synx);
 	return rc;
 }
@@ -1691,12 +1692,12 @@ int synx_internal_async_wait_n(struct synx_session *session,
 			result = synx_native_async_wait_core(session, client, &param, true);
 			if (result) {
 				dprintk(SYNX_ERR,
-					"AON %llu [sess :%llu] async wait failed hsynx %u rc %d\n",
+					"AON %llu [sess :%llu] async wait failed h_synx 0x%x rc %d\n",
 					synx_qtimer_get_ticks(), client->id,
 					params->arr.list[idx].h_synx, result);
 			} else {
 				dprintk(SYNX_DBG,
-					"AON %llu [sess :%llu] async wait successful, hsynx %u\n",
+					"AON %llu [sess :%llu] async wait successful, h_synx 0x%x\n",
 					synx_qtimer_get_ticks(), client->id,
 					params->arr.list[idx].h_synx);
 			}
@@ -1713,12 +1714,12 @@ int synx_internal_async_wait_n(struct synx_session *session,
 		params->indv.result = result;
 		if (result) {
 			dprintk(SYNX_ERR,
-				"AON %llu [sess :%llu] async wait failed hsynx %u, rc %d\n",
+				"AON %llu [sess :%llu] async wait failed h_synx 0x%x, rc %d\n",
 				synx_qtimer_get_ticks(), client->id,
 				params->indv.h_synx, result);
 		} else {
 			dprintk(SYNX_DBG,
-				"AON %llu [sess :%llu] async wait successful, hsynx %u\n",
+				"AON %llu [sess :%llu] async wait successful, h_synx 0x%x\n",
 				synx_qtimer_get_ticks(), client->id, params->indv.h_synx);
 		}
 		rc = result;
@@ -1743,18 +1744,18 @@ int synx_internal_cancel_async_wait(
 		return -SYNX_INVALID;
 	}
 
-	dprintk(SYNX_TRACE, "B|%d|%s AON %llu HANDLE 0x%x|\n",
+	dprintk(SYNX_TRACE, "B|%d|%s AON %llu h_synx 0x%x|\n",
 		current->pid, __func__, synx_qtimer_get_ticks(), params->h_synx);
 	rc = synx_native_cancel_async_wait_core(session, client, params, false);
 	if (rc) {
-		dprintk(SYNX_ERR, "[sess :%llu] Cancel async wait failed hsynx %u rc %d\n",
+		dprintk(SYNX_ERR, "[sess :%llu] Cancel async wait failed h_synx 0x%x rc %d\n",
 			client->id, params->h_synx, rc);
 	} else {
-		dprintk(SYNX_VERB, "[sess :%llu] Cancel async wait successful hsynx %u\n",
+		dprintk(SYNX_VERB, "[sess :%llu] Cancel async wait successful h_synx 0x%x\n",
 			client->id, params->h_synx);
 	}
 	synx_put_client(client);
-	dprintk(SYNX_TRACE, "E|%d|%s AON %llu HANDLE 0x%x|\n",
+	dprintk(SYNX_TRACE, "E|%d|%s AON %llu h_synx 0x%x|\n",
 		current->pid, __func__, synx_qtimer_get_ticks(), params->h_synx);
 	return rc;
 }
@@ -1794,11 +1795,11 @@ int synx_internal_cancel_async_wait_n(
 			result = synx_native_cancel_async_wait_core(session, client, &param, true);
 			if (result) {
 				dprintk(SYNX_ERR,
-					"[sess :%llu] Cancel async wait failed hsynx %u, rc %d\n",
+					"[sess :%llu] Cancel async wait failed h_synx 0x%x, rc %d\n",
 					client->id, params->arr.list[idx].h_synx, result);
 			} else {
 				dprintk(SYNX_VERB,
-					"[sess :%llu] Cancel async wait successful hsynx %u\n",
+					"[sess :%llu] Cancel async wait successful h_synx 0x%x\n",
 					client->id, params->arr.list[idx].h_synx);
 			}
 			params->arr.list[idx].result = result;
@@ -1816,11 +1817,11 @@ int synx_internal_cancel_async_wait_n(
 		params->indv.result = result;
 		if (result) {
 			dprintk(SYNX_ERR,
-				"[sess :%llu] Cancel async wait failed hsynx %u, rc %d\n",
+				"[sess :%llu] Cancel async wait failed h_synx 0x%x, rc %d\n",
 				client->id, params->indv.h_synx, result);
 		} else {
 			dprintk(SYNX_VERB,
-				"[sess :%llu] Cancel async wait successful hsynx %u\n",
+				"[sess :%llu] Cancel async wait successful h_synx 0x%x\n",
 				client->id, params->indv.h_synx);
 		}
 		rc = result;
@@ -1855,7 +1856,7 @@ int synx_internal_merge(struct synx_session *session,
 	for (i = 0; i < params->num_objs; i++) {
 		if (IS_REUSABLE_FENCE(params->h_synxs[i])) {
 			dprintk(SYNX_ERR,
-				"synx_merge on reusable handle not supported %u\n",
+				"synx_merge on reusable h_synx not supported 0x%x\n",
 				params->h_synxs[i]);
 			return -SYNX_NOSUPPORT;
 		}
@@ -1897,7 +1898,7 @@ int synx_internal_merge(struct synx_session *session,
 			params, count, client->dma_context, security_key);
 	if (rc) {
 		dprintk(SYNX_ERR,
-		"[sess :%llu] error initializing merge handle\n",
+		"[sess :%llu] error initializing merge h_synx\n",
 			client->id);
 		goto clean_up;
 	}
@@ -1928,7 +1929,7 @@ int synx_internal_merge(struct synx_session *session,
 			params->h_merged_obj, map_entry);
 	if (rc) {
 		dprintk(SYNX_ERR,
-			"[sess :%llu] unable to init merge handle %u\n",
+			"[sess :%llu] unable to init merge h_synx 0x%x\n",
 			client->id, *params->h_merged_obj);
 		goto clean_up;
 	}
@@ -2037,7 +2038,7 @@ int synx_internal_merge_n(struct synx_session *session,
 	for (i = 0; i < params_indv->num_objs; i++) {
 		if (IS_REUSABLE_FENCE(params_indv->h_synxs[i])) {
 			dprintk(SYNX_ERR,
-				"synx_merge_n on reusable handle not supported %u\n",
+				"synx_merge_n on reusable h_synx not supported 0x%x\n",
 				params_indv->h_synxs[i]);
 			return -SYNX_NOSUPPORT;
 		}
@@ -2084,7 +2085,7 @@ int synx_internal_merge_n(struct synx_session *session,
 		 &merge_params, count, client->dma_context, security_key);
 	if (rc) {
 		dprintk(SYNX_ERR,
-		"[sess :%llu] error initializing merge handle\n",
+		"[sess :%llu] error initializing merge h_synx\n",
 			client->id);
 		goto clean_up;
 	}
@@ -2115,7 +2116,7 @@ int synx_internal_merge_n(struct synx_session *session,
 		params_indv->h_merged_obj, map_entry);
 	if (rc) {
 		dprintk(SYNX_ERR,
-			"[sess :%llu] unable to init merge handle %u\n",
+			"[sess :%llu] unable to init merge h_synx 0x%x\n",
 			client->id, *params_indv->h_merged_obj);
 		goto clean_up;
 	}
@@ -2222,11 +2223,11 @@ int synx_native_release_core(struct synx_client *client,
 					cb_payload = &client->cb_table[synx_cb->idx];
 					if (synx_util_clear_cb_entry(client, cb_payload))
 						dprintk(SYNX_ERR,
-							"[sess :%llu] error clearing cb for reusable fence %u\n",
+							"[sess :%llu] error clearing cb for reusable h_synx 0x%x\n",
 							client->id, h_synx);
 					else
 						dprintk(SYNX_VERB,
-							"[sess :%llu] cleared cb idx %u for reusable fence %u\n",
+							"[sess :%llu] cleared cb idx %u for reusable h_synx 0x%x\n",
 							client->id, synx_cb->idx, h_synx);
 				}
 				list_del_init(&synx_cb->node);
@@ -2252,16 +2253,16 @@ int synx_internal_release(struct synx_session *session, u32 h_synx)
 		return -SYNX_INVALID;
 	}
 
-	dprintk(SYNX_TRACE, "B|%d|%s AON %llu HANDLE 0x%x|\n",
+	dprintk(SYNX_TRACE, "B|%d|%s AON %llu h_synx 0x%x|\n",
 		current->pid, __func__, synx_qtimer_get_ticks(), h_synx);
 	rc = synx_native_release_core(client, h_synx);
 
 	dprintk(SYNX_DBG,
-		"AON %llu [sess :%llu] release handle 0x%x, rc=%d\n",
+		"AON %llu [sess :%llu] release h_synx 0x%x, rc=%d\n",
 		synx_qtimer_get_ticks(), client->id, h_synx, rc);
 
 	synx_put_client(client);
-	dprintk(SYNX_TRACE, "E|%d|%s AON %llu HANDLE 0x%x|\n",
+	dprintk(SYNX_TRACE, "E|%d|%s AON %llu h_synx 0x%x|\n",
 		current->pid, __func__, synx_qtimer_get_ticks(), h_synx);
 	return rc;
 }
@@ -2297,8 +2298,8 @@ int synx_internal_release_n(struct synx_session *session,
 			rc = synx_native_release_core(client, params->arr.list[idx].h_synx);
 			if (rc != SYNX_SUCCESS) {
 				dprintk(SYNX_ERR,
-				"Handle %u release failed with status %d\n",
-				params->arr.list[idx].h_synx, rc);
+					"h_synx 0x%x release failed with status %d\n",
+					params->arr.list[idx].h_synx, rc);
 				/* Setting a one time return result with failure of
 				 * the first failed release.
 				 */
@@ -2306,23 +2307,23 @@ int synx_internal_release_n(struct synx_session *session,
 					result = rc;
 			} else {
 				dprintk(SYNX_VERB,
-				"Handle %u release success\n",
-				params->arr.list[idx].h_synx);
+					"h_synx 0x%x release success\n",
+					params->arr.list[idx].h_synx);
 			}
 			params->arr.list[idx].result = rc;
 		}
 	} else if (params->type == SYNX_RELEASE_INDV_PARAMS) {
 		result = synx_native_release_core(client, params->indv.h_synx);
 		if (result != SYNX_SUCCESS) {
-				dprintk(SYNX_ERR,
-				"Handle %u release failed with status %d\n",
+			dprintk(SYNX_ERR,
+				"h_synx 0x%x release failed with status %d\n",
 				params->indv.h_synx, result);
-			} else {
-				dprintk(SYNX_VERB,
-				"Handle %u release success\n",
+		} else {
+			dprintk(SYNX_VERB,
+				"h_synx 0x%x release success\n",
 				params->indv.h_synx);
-			}
-			params->indv.result = result;
+		}
+		params->indv.result = result;
 	} else {
 		dprintk(SYNX_ERR, "Invalid type passed for release %d\n", params->type);
 		result = -SYNX_INVALID;
@@ -2342,7 +2343,7 @@ int synx_internal_wait(struct synx_session *session,
 
 	if (IS_REUSABLE_FENCE(h_synx)) {
 		dprintk(SYNX_ERR,
-			"synx_wait on reusable fence is not supported %u\n", h_synx);
+			"synx_wait on reusable h_synx 0x%x is not supported\n", h_synx);
 		return -SYNX_NOSUPPORT;
 	}
 
@@ -2352,13 +2353,13 @@ int synx_internal_wait(struct synx_session *session,
 		return -SYNX_INVALID;
 	}
 
-	dprintk(SYNX_TRACE, "B|%d|%s AON %llu HANDLE 0x%x|\n",
+	dprintk(SYNX_TRACE, "B|%d|%s AON %llu h_synx 0x%x|\n",
 		current->pid, __func__, synx_qtimer_get_ticks(), h_synx);
 	synx_data = synx_util_acquire_handle(client, h_synx);
 	synx_obj = synx_util_obtain_object(synx_data);
 	if (IS_ERR_OR_NULL(synx_obj) || IS_ERR_OR_NULL(synx_obj->fence)) {
 		dprintk(SYNX_ERR,
-			"[sess :%llu] invalid handle access %u\n",
+			"[sess :%llu] invalid access h_synx 0x%x\n",
 			client->id, h_synx);
 		rc = -SYNX_INVALID;
 		goto fail;
@@ -2377,20 +2378,20 @@ int synx_internal_wait(struct synx_session *session,
 		}
 	}
 
-	dprintk(SYNX_TRACE, "B|%d|dma_wait AON %llu HANDLE 0x%x|\n",
+	dprintk(SYNX_TRACE, "B|%d|dma_wait AON %llu h_synx 0x%x|\n",
 		current->pid, synx_qtimer_get_ticks(), h_synx);
 	timeleft = dma_fence_wait_timeout(synx_obj->fence, (bool) 0,
 					msecs_to_jiffies(timeout_ms));
-	dprintk(SYNX_TRACE, "E|%d|dma_wait AON %llu HANDLE 0x%x|\n",
+	dprintk(SYNX_TRACE, "E|%d|dma_wait AON %llu h_synx 0x%x|\n",
 		current->pid, synx_qtimer_get_ticks(), h_synx);
 	if (timeleft <= 0) {
 		dprintk(SYNX_ERR,
-			"[sess :%llu] wait timeout for handle %u\n",
+			"[sess :%llu] wait timeout for h_synx 0x%x\n",
 			client->id, h_synx);
 		rc = -ETIMEDOUT;
 		goto fail;
 	}
-	dprintk(SYNX_DBG, "AON %llu handle 0x%x [sess :%llu], wait unblocked.\n",
+	dprintk(SYNX_DBG, "AON %llu h_synx 0x%x [sess :%llu], wait unblocked.\n",
 		synx_qtimer_get_ticks(), h_synx, client->id);
 
 	mutex_lock(&synx_obj->obj_lock);
@@ -2400,7 +2401,7 @@ int synx_internal_wait(struct synx_session *session,
 fail:
 	synx_util_release_handle(synx_data);
 	synx_put_client(client);
-	dprintk(SYNX_TRACE, "E|%d|%s AON %llu HANDLE 0x%x|\n",
+	dprintk(SYNX_TRACE, "E|%d|%s AON %llu h_synx 0x%x|\n",
 		current->pid, __func__, synx_qtimer_get_ticks(), h_synx);
 	return rc;
 }
@@ -2424,14 +2425,14 @@ int synx_bind(struct synx_session *session,
 		return -SYNX_INVALID;
 	}
 
-	dprintk(SYNX_TRACE, "B|%d|%s AON %llu HANDLE 0x%x|\n",
+	dprintk(SYNX_TRACE, "B|%d|%s AON %llu h_synx 0x%x|\n",
 		current->pid, __func__, synx_qtimer_get_ticks(), h_synx);
 	synx_data = synx_util_acquire_handle(client, h_synx);
 	synx_obj = synx_util_obtain_object(synx_data);
 	if (IS_ERR_OR_NULL(synx_obj)) {
 		if (rc || synx_data)
 			dprintk(SYNX_ERR,
-				"[sess :%llu] invalid handle access %u\n",
+				"[sess :%llu] invalid access h_synx 0x%x\n",
 				client->id, h_synx);
 		goto fail;
 	}
@@ -2448,7 +2449,7 @@ int synx_bind(struct synx_session *session,
 	mutex_lock(&synx_obj->obj_lock);
 	if (synx_util_is_merged_object(synx_obj)) {
 		dprintk(SYNX_ERR,
-			"[sess :%llu] cannot bind to composite handle %u\n",
+			"[sess :%llu] cannot bind to composite h_synx 0x%x\n",
 			client->id, h_synx);
 		rc = -SYNX_INVALID;
 		goto release;
@@ -2456,7 +2457,7 @@ int synx_bind(struct synx_session *session,
 
 	if (synx_obj->num_bound_synxs >= SYNX_MAX_NUM_BINDINGS) {
 		dprintk(SYNX_ERR,
-			"[sess :%llu] max bindings reached for handle %u\n",
+			"[sess :%llu] max bindings reached for h_synx 0x%x\n",
 			client->id, h_synx);
 		rc = -SYNX_NOMEM;
 		goto release;
@@ -2514,10 +2515,10 @@ int synx_bind(struct synx_session *session,
 
 	synx_util_release_handle(synx_data);
 	dprintk(SYNX_DBG,
-		"AON %llu [sess :%llu] ext sync %llu bound to handle %u\n",
+		"AON %llu [sess :%llu] ext sync %llu bound to h_synx 0x%x\n",
 		synx_qtimer_get_ticks(), client->id, external_sync.id, h_synx);
 	synx_put_client(client);
-	dprintk(SYNX_TRACE, "E|%d|%s AON %llu HANDLE 0x%x|\n",
+	dprintk(SYNX_TRACE, "E|%d|%s AON %llu h_synx 0x%x|\n",
 		current->pid, __func__, synx_qtimer_get_ticks(), h_synx);
 	return SYNX_SUCCESS;
 
@@ -2526,7 +2527,7 @@ release:
 fail:
 	synx_util_release_handle(synx_data);
 	synx_put_client(client);
-	dprintk(SYNX_TRACE, "E|%d|%s AON %llu HANDLE 0x%x|\n",
+	dprintk(SYNX_TRACE, "E|%d|%s AON %llu h_synx 0x%x|\n",
 		current->pid, __func__, synx_qtimer_get_ticks(), h_synx);
 	return rc;
 }
@@ -2548,14 +2549,14 @@ int synx_internal_get_status(struct synx_session *session,
 		return -SYNX_INVALID;
 	}
 
-	dprintk(SYNX_TRACE, "B|%d|%s AON %llu HANDLE 0x%x|\n",
+	dprintk(SYNX_TRACE, "B|%d|%s AON %llu h_synx 0x%x|\n",
 		current->pid, __func__, synx_qtimer_get_ticks(), h_synx);
 	synx_data = synx_util_acquire_handle(client, h_synx);
 	synx_obj = synx_util_obtain_object(synx_data);
 	if (IS_ERR_OR_NULL(synx_obj) ||
 		IS_ERR_OR_NULL(synx_obj->fence)) {
 		dprintk(SYNX_ERR,
-			"[sess :%llu] invalid handle access %u\n",
+			"[sess :%llu] invalid access h_synx 0x%x\n",
 			client->id, h_synx);
 		rc = -SYNX_INVALID;
 		goto exit;
@@ -2565,7 +2566,7 @@ int synx_internal_get_status(struct synx_session *session,
 	status = synx_util_get_object_status(synx_obj);
 	rc = synx_obj->status;
 	dprintk(SYNX_DBG,
-		"AON %llu [sess :%llu] handle %u synx coredata status %d and dma fence status %d\n",
+		"AON %llu [sess :%llu] h_synx 0x%x synx coredata status %d and dma fence status %d\n",
 		synx_qtimer_get_ticks(), client->id, h_synx, rc, status);
 
 	if (rc != SYNX_STATE_ACTIVE)
@@ -2577,7 +2578,7 @@ int synx_internal_get_status(struct synx_session *session,
 			&global_status, &is_waiter);
 		if (status != SYNX_SUCCESS) {
 			dprintk(SYNX_ERR,
-				"[sess :%llu] failed to get global status for handle %u, err %d\n",
+				"[sess :%llu] failed to get global status for h_synx 0x%x, err %d\n",
 				client->id, h_synx, status);
 			rc = status;
 		} else if (global_status != SYNX_STATE_ACTIVE && !is_waiter) {
@@ -2590,7 +2591,7 @@ release:
 exit:
 	synx_util_release_handle(synx_data);
 	synx_put_client(client);
-	dprintk(SYNX_TRACE, "E|%d|%s AON %llu HANDLE 0x%x|\n",
+	dprintk(SYNX_TRACE, "E|%d|%s AON %llu h_synx 0x%x|\n",
 		current->pid, __func__, synx_qtimer_get_ticks(), h_synx);
 	return rc;
 }
@@ -2612,7 +2613,7 @@ int synx_internal_get(struct synx_session *session,
 
 	case SYNX_GET_STATUS_PARAMS:
 		params->status = synx_internal_get_status(session, params->h_synx);
-		dprintk(SYNX_VERB, "get status h_synx:%u status:%d\n",
+		dprintk(SYNX_VERB, "get status h_synx 0x%x status:%d\n",
 			params->h_synx, params->status);
 		if (params->status == -SYNX_INVALID)
 			return -SYNX_INVALID;
@@ -2621,7 +2622,7 @@ int synx_internal_get(struct synx_session *session,
 	case SYNX_GET_FENCE_PARAMS:
 		params->fence = synx_internal_get_fence(session, params->h_synx);
 		if (IS_ERR_OR_NULL(params->fence)) {
-			dprintk(SYNX_ERR, "failed to get nativefence h_synx:%u fence:0x%pK\n",
+			dprintk(SYNX_ERR, "failed to get native fence h_synx 0x%x fence:0x%pK\n",
 				params->h_synx, params->fence);
 			return -SYNX_INVALID;
 		}
@@ -2652,7 +2653,7 @@ static struct synx_map_entry *synx_handle_conversion(
 		if (IS_ERR_OR_NULL(old_entry)) {
 			rc = PTR_ERR(old_entry);
 			dprintk(SYNX_ERR,
-				"invalid import handle %u err=%d",
+				"invalid import h_synx 0x%x err=%d",
 				*h_synx, rc);
 			return old_entry;
 		}
@@ -2756,12 +2757,12 @@ static int synx_native_import_handle(struct synx_client *client,
 		rc = synx_native_create_core(client, &c_params, security_key, is_reusable);
 		if (rc != SYNX_SUCCESS) {
 			dprintk(SYNX_ERR,
-			"[sess :%llu] create handle failed \n",
-			client->id);
+				"[sess :%llu] create h_synx failed\n",
+				client->id);
 		} else {
 			*params->new_h_synx = h_synx;
 			dprintk(SYNX_VERB,
-			"[sess :%llu] handle created %u flag 0x%x\n",
+			"[sess :%llu] h_synx 0x%x created flag 0x%x\n",
 			client->id, *c_params.h_synx, c_params.flags);
 		}
 		return rc;
@@ -2799,7 +2800,7 @@ static int synx_native_import_handle(struct synx_client *client,
 					>> SYNX_HANDLE_INDEX_BITS;
 		if (core_id == SYNX_CORE_APSS) {
 			dprintk(SYNX_ERR,
-				"[sess :%llu] invalid import handle %u\n",
+				"[sess :%llu] invalid import h_synx 0x%x\n",
 				client->id, h_synx);
 			return -SYNX_INVALID;
 		} else if (synx_util_is_global_handle(h_synx) &&
@@ -2820,12 +2821,12 @@ static int synx_native_import_handle(struct synx_client *client,
 		} else if (synx_util_is_global_handle(h_synx) &&
 					(params->flags & SYNX_IMPORT_LOCAL_FENCE)) {
 			dprintk(SYNX_ERR,
-				"[sess :%llu] global h_synx %u import as local is not supported\n",
+				"[sess :%llu] global h_synx 0x%x import as local is not supported\n",
 				client->id, h_synx);
 			return -SYNX_NOSUPPORT;
 		}
 		dprintk(SYNX_ERR,
-			"[sess :%llu] invalid handle %u\n",
+			"[sess :%llu] invalid h_synx 0x%x\n",
 			client->id, h_synx);
 		return -SYNX_INVALID;
 	}
@@ -2842,7 +2843,7 @@ static int synx_native_import_handle(struct synx_client *client,
 
 	if (IS_ERR_OR_NULL(map_entry)) {
 		dprintk(SYNX_ERR,
-			"[sess :%llu] map entry is NULL for handle %u\n",
+			"[sess :%llu] map entry is NULL for h_synx 0x%x\n",
 			client->id, h_synx);
 		return -SYNX_INVALID;
 	}
@@ -2853,7 +2854,7 @@ static int synx_native_import_handle(struct synx_client *client,
 		params->new_h_synx, map_entry);
 	if (rc != SYNX_SUCCESS) {
 		dprintk(SYNX_ERR,
-			"[sess :%llu] init of imported handle %u failed=%d\n",
+			"[sess :%llu] init of imported h_synx 0x%x failed=%d\n",
 			client->id, h_synx, rc);
 		synx_util_release_map_entry(map_entry);
 	}
@@ -2931,7 +2932,7 @@ static int synx_register_hw_fence(struct synx_client *client,
 	if (rc != SYNX_SUCCESS) {
 		dprintk(SYNX_ERR,
 			"[sess :%llu] failed to get hw fence status \
-			for dma fence %pK, synx handle %u, err=%d\n",
+			for dma fence %pK, synx h_synx 0x%x, err=%d\n",
 			client->id, params->fence, h_synx, rc);
 		goto bail;
 	}
@@ -2941,7 +2942,7 @@ static int synx_register_hw_fence(struct synx_client *client,
 			synx_util_global_idx(h_synx), signal_status, SYNX_NO_CLIENT_DATA);
 
 		dprintk(SYNX_DBG,
-			"AON %llu [sess :%llu] Hw fence %u not registered, synx handle 0x%x signaled with status %d\n",
+			"AON %llu [sess :%llu] Hw fence 0x%x not registered, synx h_synx 0x%x signaled with status %d\n",
 			synx_qtimer_get_ticks(), client->id,
 			*params->new_h_synx, h_synx, signal_status);
 		goto bail;
@@ -2951,17 +2952,14 @@ static int synx_register_hw_fence(struct synx_client *client,
 
 		if (rc != SYNX_SUCCESS) {
 			dprintk(SYNX_ERR,
-				"[sess :%llu] unable to register hw_fence %u, \
-				dma fence %pK with synx handle %u with err=%d\n",
-				client->id, *params->new_h_synx,
-				params->fence, h_synx, rc);
-				goto bail;
+				"[sess :%llu] unable to register hw_fence 0x%x, dma fence %pK with synx h_synx 0x%x with err=%d\n",
+				client->id, *params->new_h_synx, params->fence, h_synx, rc);
+			goto bail;
 		}
 	}
 
 	dprintk(SYNX_VERB,
-		"[sess :%llu] Successfully registered hw fence %u with \
-		synx handle %u for hw fence status %d\n",
+		"[sess :%llu] Successfully registered hw fence 0x%x with synx h_synx 0x%x for hw fence status %d\n",
 		client->id, *params->new_h_synx, h_synx, signal_status);
 
 bail:
@@ -3050,7 +3048,7 @@ retry:
 					params->new_h_synx, global);
 			if (rc == SYNX_SUCCESS) {
 				dprintk(SYNX_VERB,
-					"mapped fence %pK to new handle %u\n",
+					"mapped fence %pK to new h_synx 0x%x\n",
 					params->fence, *params->new_h_synx);
 				break;
 			} else if (rc == -SYNX_ALREADY) {
@@ -3064,7 +3062,7 @@ retry:
 				if (IS_ERR_OR_NULL(map_entry)) {
 					/* race with fence release, need to retry */
 					dprintk(SYNX_VERB,
-						"re-attempting handle import\n");
+						"re-attempting h_synx import\n");
 					*params->new_h_synx = curr_h_synx;
 					continue;
 				}
@@ -3086,7 +3084,7 @@ retry:
 						map_entry->synx_obj->security_key >> 32;
 				}
 				#endif
-				dprintk(SYNX_VERB, "mapped fence %pK to handle %u\n",
+				dprintk(SYNX_VERB, "mapped fence %pK to h_synx 0x%x\n",
 					params->fence, *params->new_h_synx);
 				goto release;
 			} else {
@@ -3112,7 +3110,7 @@ retry:
 		spin_unlock_bh(&client->handle_map_lock);
 
 		if (synx_data) {
-			dprintk(SYNX_VERB, "mapped fence %pK to handle %u\n",
+			dprintk(SYNX_VERB, "mapped fence %pK to h_synx 0x%x\n",
 				params->fence, *params->new_h_synx);
 			#if defined(CONFIG_EXTENSIBLE_GLCOREDATA)
 			if (params_v2 && synx_data->synx_obj &&
@@ -3140,7 +3138,7 @@ retry:
 
 		if (IS_ERR_OR_NULL(map_entry)) {
 			/* race with fence release, need to retry */
-			dprintk(SYNX_VERB, "re-attempting handle import\n");
+			dprintk(SYNX_VERB, "re-attempting h_synx import\n");
 			goto retry;
 		}
 
@@ -3160,7 +3158,7 @@ retry:
 		rc = synx_util_init_handle(client, map_entry->synx_obj,
 			params->new_h_synx, map_entry);
 
-		dprintk(SYNX_VERB, "mapped fence %pK to existing handle %u\n",
+		dprintk(SYNX_VERB, "mapped fence %pK to existing h_synx 0x%x\n",
 			params->fence, *params->new_h_synx);
 
 		return rc;
@@ -3175,14 +3173,14 @@ retry:
 
 		if (rc != SYNX_SUCCESS) {
 			dprintk(SYNX_ERR,
-				"[sess :%llu] failed to register synx handle %u with hw fence with err %d\n",
+				"[sess :%llu] failed to register synx h_synx 0x%x with hw fence with err %d\n",
 				client->id, *params->new_h_synx, rc);
 			goto fail;
 		}
 	}
 
 	dprintk(SYNX_DBG,
-		"AON %llu handle 0x%x [sess :%llu] import_fence success, fence %pK\n",
+		"AON %llu h_synx 0x%x [sess :%llu] import_fence success, fence %pK\n",
 		synx_qtimer_get_ticks(), *params->new_h_synx, client->id, params->fence);
 
 	return rc;
@@ -3264,7 +3262,7 @@ static int synx_native_import_indv(struct synx_client *client,
 	}
 
 	dprintk(SYNX_VERB,
-		"[sess :%llu] import of fence %pK %s, handle 0x%x\n",
+		"[sess :%llu] import of fence %pK %s, h_synx 0x%x\n",
 		client->id, params->fence,
 		rc ? "failed" : "successful",
 		rc ? 0 : *params->new_h_synx);
@@ -3321,7 +3319,7 @@ static int synx_native_import_arr(struct synx_client *client,
 			if (synx_native_release_core(client,
 				*params->list[i].new_h_synx) != SYNX_SUCCESS)
 				dprintk(SYNX_ERR,
-					"error cleaning up imported handle[%u] %u\n",
+					"error cleaning up imported h_synx[%u] 0x%x\n",
 					i, *params->list[i].new_h_synx);
 		}
 
@@ -3398,7 +3396,7 @@ static int synx_dequeue_cb_entry(struct synx_client *client,
 	if (!IS_REUSABLE_FENCE(info->synx_obj)) {
 		if (synx_util_clear_cb_entry(client, cb))
 			dprintk(SYNX_ERR,
-				"[sess :%llu] error clearing cb for handle %u\n",
+				"[sess :%llu] error clearing cb for h_synx 0x%x\n",
 				client->id, info->synx_obj);
 	}
 	return SYNX_EVENT_READ;
@@ -3423,7 +3421,7 @@ int synx_internal_poll_read(struct synx_session *session,
 		rc = -ERESTARTSYS;
 		goto fail;
 	}
-	dprintk(SYNX_DBG, "AON %llu [sess :%llu] poll_read woken up, handle 0x%x\n",
+	dprintk(SYNX_DBG, "AON %llu [sess :%llu] poll_read woken up, h_synx 0x%x\n",
 		synx_qtimer_get_ticks(), client->id, info->synx_obj);
 	rc = synx_dequeue_cb_entry(client, info);
 fail:
@@ -3693,19 +3691,19 @@ int synx_ipc_callback(u32 client_id,
 	u32 status = (u32)data;
 	u32 handle = (u32)(data >> 32);
 
-	dprintk(SYNX_TRACE, "B|%d|%s AON %llu HANDLE 0x%x|\n",
+	dprintk(SYNX_TRACE, "B|%d|%s AON %llu h_synx 0x%x|\n",
 		current->pid, __func__, synx_qtimer_get_ticks(), handle);
 
 	signal_cb = kzalloc(sizeof(*signal_cb), GFP_ATOMIC);
 	if (IS_ERR_OR_NULL(signal_cb)) {
 		dprintk(SYNX_ERR, "signal_cb allocation failed\n");
-		dprintk(SYNX_TRACE, "E|%d|%s AON %llu HANDLE 0x%x|\n",
+		dprintk(SYNX_TRACE, "E|%d|%s AON %llu h_synx 0x%x|\n",
 			current->pid, __func__, synx_qtimer_get_ticks(), handle);
 		return -SYNX_NOMEM;
 	}
 
 	dprintk(SYNX_DBG,
-		"AON %llu signal notification for 0x%x received with status %u\n",
+		"AON %llu signal notification for h_synx 0x%x received with status %u\n",
 		synx_qtimer_get_ticks(), handle, status);
 
 	signal_cb->status = status;
@@ -3714,7 +3712,7 @@ int synx_ipc_callback(u32 client_id,
 
 	synx_queue_to_kthread(signal_cb);
 
-	dprintk(SYNX_TRACE, "E|%d|%s AON %llu HANDLE 0x%x|\n",
+	dprintk(SYNX_TRACE, "E|%d|%s AON %llu h_synx 0x%x|\n",
 		current->pid, __func__, synx_qtimer_get_ticks(), handle);
 	return SYNX_SUCCESS;
 }
@@ -3793,7 +3791,7 @@ static int synx_internal_signal_fence(enum synx_core_id id, bool is_core_ssr,
 	}
 
 	if (!synx_util_is_global_handle(h_synx)) {
-		dprintk(SYNX_ERR, "h_synx %u is not global\n", h_synx);
+		dprintk(SYNX_ERR, "h_synx 0x%x is not global\n", h_synx);
 		return -SYNX_INVALID;
 	}
 
