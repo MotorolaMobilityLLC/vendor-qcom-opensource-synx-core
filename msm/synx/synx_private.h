@@ -254,6 +254,16 @@ struct synx_implementation {
 #endif
 };
 
+/**
+ * Capability tables for synx-core implementation.
+ */
+static const enum synx_capability_flags synx_caps[] = {
+	SYNX_CAP_SIGNAL_N,
+	SYNX_CAP_ASYNC_WAIT_N,
+	SYNX_CAP_IMPORT_V2,
+	SYNX_CAP_MERGE_N,
+};
+
 int synx_signal_core(struct synx_coredata *synx_obj,
 	u32 status,
 	bool cb_signal,
