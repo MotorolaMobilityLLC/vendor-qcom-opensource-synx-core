@@ -138,7 +138,7 @@ bool synx_fetch_global_shared_memory_handle_details(u32 synx_handle,
 	}
 	idx = synx_handle & SYNX_HANDLE_INDEX_MASK;
 	if (!synx_is_valid_idx(idx)) {
-		dprintk(SYNX_ERR, "invalid idx:%u\n", idx);
+		dprintk(SYNX_ERR, "invalid index %u\n", idx);
 		return false;
 	}
 	rc = synx_gmem_lock(idx, &flags, SYNX_GMEM_CALLER_FETCH_HANDLE_DETAILS);
@@ -327,7 +327,7 @@ int synx_global_alloc_index(u32 *idx)
 	}
 
 	if (IS_ERR_OR_NULL(idx)) {
-		dprintk(SYNX_ERR, "invalid idx\n");
+		dprintk(SYNX_ERR, "invalid index\n");
 		return -SYNX_INVALID;
 	}
 
@@ -394,7 +394,7 @@ int synx_global_init_coredata(u32 h_synx, u64 security_key)
 	}
 
 	if (!synx_is_valid_idx(idx)) {
-		dprintk(SYNX_ERR, "invalid idx:%u\n", idx);
+		dprintk(SYNX_ERR, "invalid index %u\n", idx);
 		return -SYNX_INVALID;
 	}
 
@@ -526,7 +526,7 @@ int synx_global_set_waiting_core(u32 idx, enum synx_core_id id)
 	}
 
 	if (id >= SYNX_CORE_MAX || !synx_is_valid_idx(idx)) {
-		dprintk(SYNX_ERR, "invalid idx:%u\n", idx);
+		dprintk(SYNX_ERR, "invalid index %u\n", idx);
 		return -SYNX_INVALID;
 	}
 
@@ -616,7 +616,7 @@ int synx_global_set_subscribed_core(u32 idx, enum synx_core_id id)
 	}
 
 	if (id >= SYNX_CORE_MAX || !synx_is_valid_idx(idx)) {
-		dprintk(SYNX_ERR, "invalid idx:%u\n", idx);
+		dprintk(SYNX_ERR, "invalid index %u\n", idx);
 		return -SYNX_INVALID;
 	}
 
@@ -644,7 +644,7 @@ int synx_global_clear_subscribed_core(u32 idx, enum synx_core_id id)
 	}
 
 	if (id >= SYNX_CORE_MAX || !synx_is_valid_idx(idx)) {
-		dprintk(SYNX_ERR, "invalid idx:%u\n", idx);
+		dprintk(SYNX_ERR, "invalid index %u\n", idx);
 		return -SYNX_INVALID;
 	}
 
@@ -673,7 +673,7 @@ u32 synx_global_get_parents_num(u32 idx)
 	}
 
 	if (!synx_is_valid_idx(idx)) {
-		dprintk(SYNX_ERR, "invalid idx:%u\n", idx);
+		dprintk(SYNX_ERR, "invalid index %u\n", idx);
 		return 0;
 	}
 
@@ -720,7 +720,7 @@ int synx_global_get_parents(u32 idx, u32 *parents)
 	}
 
 	if (!synx_is_valid_idx(idx)) {
-		dprintk(SYNX_ERR, "invalid idx:%u\n", idx);
+		dprintk(SYNX_ERR, "invalid index %u\n", idx);
 		return -SYNX_INVALID;
 	}
 
@@ -749,7 +749,7 @@ u32 synx_global_get_status(u32 idx)
 	}
 
 	if (!synx_is_valid_idx(idx)) {
-		dprintk(SYNX_ERR, "invalid idx:%u\n", idx);
+		dprintk(SYNX_ERR, "invalid index %u\n", idx);
 		return 0;
 	}
 
@@ -814,7 +814,7 @@ u32 synx_global_test_status_set_wait(u32 idx,
 	}
 
 	if (id >= SYNX_CORE_MAX || !synx_is_valid_idx(idx)) {
-		dprintk(SYNX_ERR, "invalid idx:%u\n", idx);
+		dprintk(SYNX_ERR, "invalid index %u\n", idx);
 		return 0;
 	}
 
@@ -857,7 +857,7 @@ int synx_global_test_status_set_parent_child_wait(u32 idx,
 	}
 
 	if (id >= SYNX_CORE_MAX || !synx_is_valid_idx(idx)) {
-		dprintk(SYNX_ERR, "invalid idx:%u\n", idx);
+		dprintk(SYNX_ERR, "invalid index %u\n", idx);
 		return 0;
 	}
 
@@ -1065,7 +1065,7 @@ int synx_global_update_status(u32 idx, u32 status, u64 client_data)
 	}
 
 	if (!synx_is_valid_idx(idx) || status <= SYNX_STATE_ACTIVE) {
-		dprintk(SYNX_ERR, "signaling with wrong status:%u or invalid idx:%u\n",
+		dprintk(SYNX_ERR, "signaling with wrong status %u or invalid index %u\n",
 			status, idx);
 		return -SYNX_INVALID;
 	}
@@ -1110,7 +1110,7 @@ int synx_global_get_ref(u32 idx)
 	}
 
 	if (!synx_is_valid_idx(idx)) {
-		dprintk(SYNX_ERR, "invalid idx:%u\n", idx);
+		dprintk(SYNX_ERR, "invalid index %u\n", idx);
 		return -SYNX_INVALID;
 	}
 
@@ -1145,7 +1145,7 @@ void synx_global_put_ref(u32 idx)
 	}
 
 	if (!synx_is_valid_idx(idx)) {
-		dprintk(SYNX_ERR, "invalid idx:%u\n", idx);
+		dprintk(SYNX_ERR, "invalid index %u\n", idx);
 		return;
 	}
 
@@ -1186,7 +1186,7 @@ int synx_global_merge(u32 *idx_list, u32 num_list, u32 p_idx)
 	}
 
 	if (!synx_is_valid_idx(p_idx)) {
-		dprintk(SYNX_ERR, "invalid p_idx:%u\n", p_idx);
+		dprintk(SYNX_ERR, "invalid p_idx %u\n", p_idx);
 		return -SYNX_INVALID;
 	}
 
@@ -1209,7 +1209,7 @@ int synx_global_merge(u32 *idx_list, u32 num_list, u32 p_idx)
 		idx = idx_list[j];
 
 		if (!synx_is_valid_idx(idx)) {
-			dprintk(SYNX_ERR, "invalid idx:%u\n", idx);
+			dprintk(SYNX_ERR, "invalid index %u\n", idx);
 			goto fail;
 		}
 
@@ -1401,7 +1401,7 @@ int synx_global_test_status_update_coredata(u32 idx,
 	}
 
 	if (id >= SYNX_CORE_MAX || !synx_is_valid_idx(idx)) {
-		dprintk(SYNX_ERR, "invalid idx:%u\n", idx);
+		dprintk(SYNX_ERR, "invalid index %u core_id %d\n", idx, id);
 		return -SYNX_INVALID;
 	}
 
@@ -1449,7 +1449,7 @@ int synx_global_recover_index(enum synx_core_id core_id, bool global_unlock,
 	}
 
 	if (core_id >= SYNX_CORE_MAX || !synx_is_valid_idx(idx)) {
-		dprintk(SYNX_ERR, "invalid idx:%u\n", idx);
+		dprintk(SYNX_ERR, "invalid index %u\n", idx);
 		return -SYNX_INVALID;
 	}
 

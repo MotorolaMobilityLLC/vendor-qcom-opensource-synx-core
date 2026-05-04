@@ -799,7 +799,7 @@ int synx_native_signal_merged_fence(struct synx_coredata *synx_obj, u32 status)
 
 	for (i = 0; i < num_fences; i++) {
 		if (IS_ERR_OR_NULL(synx_child_obj[i]) || IS_ERR_OR_NULL(synx_child_obj[i]->fence)) {
-			dprintk(SYNX_ERR, "Invalid child coredata %d\n", i);
+			dprintk(SYNX_ERR, "invalid child coredata %d\n", i);
 			rc = -SYNX_NOENT;
 			goto fail;
 		}
@@ -1498,6 +1498,9 @@ static int synx_native_async_wait_core(struct synx_session *session,
 	mutex_lock(&synx_obj->obj_lock);
 	synx_cb = kzalloc(sizeof(*synx_cb), GFP_KERNEL);
 	if (IS_ERR_OR_NULL(synx_cb)) {
+		dprintk(SYNX_ERR,
+			"[sess :%llu] memory allocation failed h_synx 0x%x\n",
+			client->id, params->h_synx);
 		rc = -SYNX_NOMEM;
 		goto release;
 	}
@@ -2223,7 +2226,7 @@ int synx_internal_merge_n(struct synx_session *session,
 
 	merge_params.h_synxs = params_indv->h_synxs;
 	merge_params.flags = params_indv->flags;
-	merge_params.num_objs = params_indv->flags;
+	merge_params.num_objs = params_indv->num_objs;
 	merge_params.h_merged_obj = params_indv->h_merged_obj;
 
 	rc = synx_util_init_group_coredata(synx_obj, fences,
@@ -3846,7 +3849,7 @@ int synx_internal_uninitialize(struct synx_session *session)
 			} else {
 				rc = -SYNX_ALREADY;
 				dprintk(SYNX_ERR,
-					"[sess:%llu] already uninitialized rc:%d\n", curr->id, rc);
+					"[sess :%llu] already uninitialized rc:%d\n", curr->id, rc);
 			}
 			break;
 		}
