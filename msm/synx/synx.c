@@ -3120,12 +3120,78 @@ int synx_internal_import(struct synx_session *session,
 	return rc;
 }
 
+static int synx_dequeue_cb_entry(struct synx_client *client,
+	struct synx_userpayload_indv_info *info)
+{
+	struct synx_client_cb *cb;
+
+	mutex_lock(&client->event_q_lock);
+	cb = list_first_entry_or_null(&client->event_q,
+			struct synx_client_cb, node);
+	if (IS_ERR_OR_NULL(cb)) {
+		mutex_unlock(&client->event_q_lock);
+		return 0;
+	}
+	if (cb->kernel_cb.event == SYNX_EVENT_CLOSE) {
+		list_del_init(&cb->node);
+		mutex_unlock(&client->event_q_lock);
+		kfree(cb);
+		return SYNX_EVENT_CLOSE;
+	}
+	if (cb->idx == 0 || cb->idx >= SYNX_MAX_OBJS) {
+		dprintk(SYNX_ERR, "invalid callback index\n");
+		mutex_unlock(&client->event_q_lock);
+		return -SYNX_INVALID;
+	}
+	cb->pending_cb_dispatch--;
+	if (!IS_REUSABLE_FENCE(cb->kernel_cb.h_synx) || cb->pending_cb_dispatch == 0)
+		list_del_init(&cb->node);
+	mutex_unlock(&client->event_q_lock);
+	memset(info, 0, sizeof(*info));
+	info->synx_obj    = cb->kernel_cb.h_synx;
+	info->status      = cb->kernel_cb.status;
+	info->payload[0] = (u64)cb->kernel_cb.data;
+	info->payload[3] = cb->kernel_cb.client_data;
+	if (!IS_REUSABLE_FENCE(info->synx_obj)) {
+		if (synx_util_clear_cb_entry(client, cb))
+			dprintk(SYNX_ERR,
+				"[sess :%llu] error clearing cb for handle %u\n",
+				client->id, info->synx_obj);
+	}
+	return SYNX_EVENT_READ;
+}
+
+int synx_internal_poll_read(struct synx_session *session,
+	struct synx_userpayload_indv_info *info)
+{
+	int rc;
+	int wait_ret;
+	struct synx_client *client;
+
+	client = synx_get_client(session);
+	if (IS_ERR_OR_NULL(client)) {
+		dprintk(SYNX_ERR, "invalid client\n");
+		return -SYNX_INVALID;
+	}
+	wait_ret = wait_event_interruptible(client->event_wq,
+			!list_empty(&client->event_q));
+	if (wait_ret) {
+		dprintk(SYNX_VERB, "wait interrupted by signal\n");
+		rc = -ERESTARTSYS;
+		goto fail;
+	}
+	rc = synx_dequeue_cb_entry(client, info);
+fail:
+	synx_put_client(client);
+	return rc;
+}
+EXPORT_SYMBOL_GPL(synx_internal_poll_read);
+
 ssize_t synx_read(struct file *filep,
 	char __user *buf, size_t size, loff_t *f_pos)
 {
-	ssize_t rc = 0;
-	struct synx_client *client = NULL;
-	struct synx_client_cb *cb;
+	int rc;
+	struct synx_client *client;
 	struct synx_session *session = filep->private_data;
 	struct synx_userpayload_indv_info data;
 
@@ -3134,6 +3200,32 @@ ssize_t synx_read(struct file *filep,
 		dprintk(SYNX_ERR, "invalid read size\n");
 		return -SYNX_INVALID;
 	}
+	client = synx_get_client(session);
+	if (IS_ERR_OR_NULL(client)) {
+		dprintk(SYNX_ERR, "invalid client\n");
+		return -SYNX_INVALID;
+	}
+	rc = synx_dequeue_cb_entry(client, &data);
+	if (rc != SYNX_EVENT_READ)
+		goto fail;
+	if (copy_to_user(buf, &data, size)) {
+		dprintk(SYNX_ERR, "couldn't copy user callback data\n");
+		rc = -EFAULT;
+		goto fail;
+	}
+	rc = (int)size;
+fail:
+	synx_put_client(client);
+	return (ssize_t)rc;
+}
+EXPORT_SYMBOL_GPL(synx_read);
+
+ssize_t synx_write(struct file *filep, const char __user *buf,
+	size_t size, loff_t *f_pos)
+{
+	struct synx_client *client = NULL;
+	struct synx_client_cb *cb_data = NULL;
+	struct synx_session *session = filep->private_data;
 
 	client = synx_get_client(session);
 	if (IS_ERR_OR_NULL(client)) {
@@ -3141,50 +3233,27 @@ ssize_t synx_read(struct file *filep,
 		return -SYNX_INVALID;
 	}
 
+	cb_data = kzalloc(sizeof(*cb_data), GFP_KERNEL);
+	if (!cb_data) {
+		dprintk(SYNX_ERR, "failed to allocate memory for callback data\n");
+		wake_up_interruptible(&client->event_wq);
+		synx_put_client(client);
+		return -SYNX_NOMEM;
+	}
+
+	cb_data->kernel_cb.event = SYNX_EVENT_CLOSE;
+	INIT_LIST_HEAD(&cb_data->node);
+
 	mutex_lock(&client->event_q_lock);
-	cb = list_first_entry_or_null(&client->event_q,
-			struct synx_client_cb, node);
-	if (IS_ERR_OR_NULL(cb)) {
-		mutex_unlock(&client->event_q_lock);
-		rc = 0;
-		goto fail;
-	}
-
-	if (cb->idx == 0 || cb->idx >= SYNX_MAX_OBJS) {
-		dprintk(SYNX_ERR, "invalid index\n");
-		mutex_unlock(&client->event_q_lock);
-		rc = -SYNX_INVALID;
-		goto fail;
-	}
-
-	cb->pending_cb_dispatch--;
-	if (!IS_REUSABLE_FENCE(data.synx_obj) || cb->pending_cb_dispatch == 0)
-		list_del_init(&cb->node);
-
+	list_add_tail(&cb_data->node, &client->event_q);
 	mutex_unlock(&client->event_q_lock);
-	memset(&data, 0, size);
 
-	rc = size;
-	data.synx_obj = cb->kernel_cb.h_synx;
-	data.status = cb->kernel_cb.status;
-	data.payload[0] = (u64)cb->kernel_cb.data;
-	data.payload[3] = cb->kernel_cb.client_data;
-	if (copy_to_user(buf, &data, size)) {
-		dprintk(SYNX_ERR, "couldn't copy user callback data\n");
-		rc = -EFAULT;
-	}
+	wake_up_interruptible(&client->event_wq);
 
-	if (!IS_REUSABLE_FENCE(data.synx_obj)) {
-		if (synx_util_clear_cb_entry(client, cb))
-			dprintk(SYNX_ERR,
-				"[sess :%llu] error clearing cb for handle %u\n",
-				client->id, data.synx_obj);
-	}
-fail:
 	synx_put_client(client);
-	return rc;
+	return size;
 }
-EXPORT_SYMBOL(synx_read);
+EXPORT_SYMBOL_GPL(synx_write);
 
 unsigned int synx_poll(struct file *filep,
 	struct poll_table_struct *poll_table)

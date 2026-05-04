@@ -48,7 +48,6 @@
 
 #define IS_HW_FENCE(hw_fence) (hw_fence & SYNX_HW_FENCE_HANDLE_FLAG)
 
-
 struct synx_bind_desc {
 	struct synx_external_desc_v2 external_desc;
 	void *external_data;
@@ -101,6 +100,7 @@ struct synx_kernel_payload {
 	synx_user_callback_v2_t cb_func_v2;
 	synx_user_callback_v2_t cancel_cb_func_v2;
 	u64 client_data;
+	u32 event;
 };
 
 struct synx_timer_cb_data {
@@ -322,6 +322,8 @@ int synx_internal_release(struct synx_session *session, u32 h_synx);
 int synx_internal_release_n(struct synx_session *session, struct synx_release_n_params *params);
 
 int synx_internal_recover(enum synx_client_id id);
+
+int synx_internal_poll_read(struct synx_session *session, struct synx_userpayload_indv_info *info);
 
 /**
  * synx_internal_share_handle_status - if synx object is not signaled, update
