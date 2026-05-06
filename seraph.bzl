@@ -13,5 +13,6 @@ def define_seraph():
         config_options = [
             "CONFIG_SYNX_IMPL",
             "CONFIG_TARGET_ENABLE_ADSP",
+            "CONFIG_EXTENSIBLE_GLCOREDATA",
         ],
     )
