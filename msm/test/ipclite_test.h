@@ -2,6 +2,9 @@
 /*
  * Copyright (c) Qualcomm Technologies, Inc. and/or its subsidiaries.
  */
+#ifndef __IPCLITE_TEST_H__
+#define __IPCLITE_TEST_H__
+
 #include "../synx/ipclite_client.h"
 #include "../synx/ipclite.h"
 
@@ -39,6 +42,8 @@ struct handle_t {
 #define SSR_DELAY 30000
 #define CRASH_DELAY 45000
 
+#define IPCLITE_TEST_GL_TIMEOUT 200
+
 /* List of Cases Available for Testing */
 enum ipclite_test_type {
 	PING		= 1,
@@ -47,8 +52,9 @@ enum ipclite_test_type {
 	DEBUG		= 4,
 	SSR		= 5,
 	HW_MUTEX	= 6,
-	NUM_TESTS	= 6,
-	LOOPBACK	= 7,
+	GLOBAL_LOCK	= 7,
+	NUM_TESTS	= 7,
+	LOOPBACK	= 8,
 };
 
 /* List of sysfs parameters */
@@ -102,6 +108,7 @@ static char test_name[NUM_TESTS][14] = {
 					"DEBUG",
 					"SSR",
 					"HW_MUTEX",
+					"GLOBAL_LOCK",
 };
 
 struct ipclite_test_params {
@@ -129,3 +136,4 @@ struct ipclite_thread_data {
 };
 
 static int ipclite_test_callback_fn(uint32_t client_id, int64_t msg, void *data);
+#endif
