@@ -2433,6 +2433,8 @@ int synx_internal_get_status(struct synx_session *session,
 	struct synx_client *client;
 	struct synx_handle_coredata *synx_data;
 	struct synx_coredata *synx_obj;
+	u32 global_status = SYNX_STATE_ACTIVE;
+	bool is_waiter = false;
 
 	client = synx_get_client(session);
 	if (IS_ERR_OR_NULL(client)) {
@@ -2448,18 +2450,36 @@ int synx_internal_get_status(struct synx_session *session,
 			"[sess :%llu] invalid handle access %u\n",
 			client->id, h_synx);
 		rc = -SYNX_INVALID;
-		goto fail;
+		goto exit;
 	}
 
 	mutex_lock(&synx_obj->obj_lock);
 	status = synx_util_get_object_status(synx_obj);
 	rc = synx_obj->status;
-	mutex_unlock(&synx_obj->obj_lock);
 	dprintk(SYNX_VERB,
 		"[sess :%llu] handle %u synx coredata status %d and dma fence status %d\n",
 		client->id, h_synx, rc, status);
 
-fail:
+	if (rc != SYNX_STATE_ACTIVE)
+		goto release;
+
+	if (synx_util_is_global_handle(h_synx)) {
+		status = synx_global_get_status_and_check_waiter(
+			synx_util_global_idx(h_synx), SYNX_CORE_APSS,
+			&global_status, &is_waiter);
+		if (status != SYNX_SUCCESS) {
+			dprintk(SYNX_ERR,
+				"[sess :%llu] failed to get global status for handle %u, err %d\n",
+				client->id, h_synx, status);
+			rc = status;
+		} else if (global_status != SYNX_STATE_ACTIVE && !is_waiter) {
+			rc = (int)global_status;
+		}
+	}
+
+release:
+	mutex_unlock(&synx_obj->obj_lock);
+exit:
 	synx_util_release_handle(synx_data);
 	synx_put_client(client);
 	return rc;
