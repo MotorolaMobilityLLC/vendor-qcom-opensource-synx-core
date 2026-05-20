@@ -681,12 +681,15 @@ int synx_native_signal_fence(struct synx_coredata *synx_obj,
 			/* set fence error to model {signal w/ error} */
 			if (status != SYNX_STATE_SIGNALED_SUCCESS)
 				dma_fence_set_error(synx_obj->fence, -status);
-
+			#if (KERNEL_VERSION(7, 0, 0) <= LINUX_VERSION_CODE)
+			dma_fence_signal_locked(synx_obj->fence);
+			#else
 			rc = dma_fence_signal_locked(synx_obj->fence);
 			if (rc)
 				dprintk(SYNX_ERR,
 					"signaling fence %pK failed=%d\n",
 					synx_obj->fence, rc);
+			#endif
 		}
 		spin_unlock_irqrestore(synx_obj->fence->lock, flags);
 		synx_obj->is_signaled = true;

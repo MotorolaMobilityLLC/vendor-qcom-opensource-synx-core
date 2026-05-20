@@ -466,12 +466,15 @@ static int synx_util_cleanup_merged_fence(struct synx_coredata *synx_obj, int st
 				__fence_state(array->fences[i], false) == SYNX_STATE_ACTIVE) {
 				dma_fence_set_error(array->fences[i],
 					-SYNX_STATE_SIGNALED_CANCEL);
-
+				#if (KERNEL_VERSION(7, 0, 0) <= LINUX_VERSION_CODE)
+				dma_fence_signal(array->fences[i]);
+				#else
 				rc = dma_fence_signal(array->fences[i]);
 				if (rc)
 					dprintk(SYNX_ERR,
 						"signaling child fence %pK failed=%d\n",
 						array->fences[i], rc);
+				#endif
 			}
 		}
 	}
@@ -480,7 +483,7 @@ static int synx_util_cleanup_merged_fence(struct synx_coredata *synx_obj, int st
 
 void synx_util_object_destroy(struct synx_coredata *synx_obj)
 {
-	int rc;
+	int rc = 0;
 	int num_dma_array = 0;
 	u32 i = 0;
 	s32 sync_id;
@@ -609,9 +612,12 @@ void synx_util_object_destroy(struct synx_coredata *synx_obj)
 				// set fence error to cancel
 				dma_fence_set_error(synx_obj->fence,
 					-SYNX_STATE_SIGNALED_CANCEL);
-
+				#if (KERNEL_VERSION(7, 0, 0) <= LINUX_VERSION_CODE)
+				dma_fence_signal_locked(synx_obj->fence);
+				#else
 				rc = dma_fence_signal_locked(synx_obj->fence);
-			}
+				#endif
+				}
 		}
 		spin_unlock_irqrestore(synx_obj->fence->lock, flags);
 		if (rc)
