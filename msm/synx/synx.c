@@ -31,7 +31,116 @@ struct synx_hwfence_interops synx_shared_ops = { NULL };
 struct synx_implementation *synx_impl_dev;
 static atomic64_t synx_counter = ATOMIC64_INIT(1);
 
+static struct synx_kthread_worker *synx_signal_workers[SYNX_KTHREAD_POOL_SIZE];
+
 DEFINE_RATELIMIT_STATE(synx_ratelimit_state, 1 * HZ, DEFAULT_RATELIMIT_BURST);
+
+static void synx_queue_to_kthread(struct synx_signal_cb *signal_cb)
+{
+	unsigned long flags;
+	struct synx_kthread_worker *worker;
+	unsigned int worker_idx = signal_cb->handle % SYNX_KTHREAD_POOL_SIZE;
+
+	worker = synx_signal_workers[worker_idx];
+	if (IS_ERR_OR_NULL(worker) || !atomic_read(&worker->running)) {
+		dprintk(SYNX_ERR, "Synx signal worker %u not running, dropping signal_cb %pK\n",
+			worker_idx, signal_cb);
+		kfree(signal_cb);
+		return;
+	}
+
+	spin_lock_irqsave(&worker->lock, flags);
+	list_add_tail(&signal_cb->list, &worker->task_list);
+	spin_unlock_irqrestore(&worker->lock, flags);
+
+	wake_up_interruptible(&worker->wq);
+}
+
+static int synx_signal_kthread_func(void *data)
+{
+	int rc;
+	unsigned long flags;
+	struct synx_kthread_worker *worker = (struct synx_kthread_worker *)data;
+	struct synx_signal_cb *signal_cb;
+	LIST_HEAD(local_list);
+
+	dprintk(SYNX_INFO, "Synx signal kthread %u started.\n", worker->id);
+
+	atomic_set(&worker->running, 1);
+
+	rc = sched_setscheduler_nocheck(current, SCHED_FIFO,
+				&(struct sched_param){ .sched_priority = 1 });
+	if (rc)
+		dprintk(SYNX_WARN,
+				"Failed to set SCHED_FIFO priority for kthread %u", worker->id);
+	else
+		dprintk(SYNX_INFO, "Synx signal kthread %u set to SCHED_FIFO 1.\n",
+			worker->id);
+
+	while (!kthread_should_stop()) {
+		wait_event_interruptible(worker->wq,
+			!list_empty(&worker->task_list) ||
+			kthread_should_stop());
+
+		if (kthread_should_stop())
+			break;
+
+		spin_lock_irqsave(&worker->lock, flags);
+		if (list_empty(&worker->task_list)) {
+			spin_unlock_irqrestore(&worker->lock, flags);
+			continue;
+		}
+		list_splice_init(&worker->task_list, &local_list);
+		spin_unlock_irqrestore(&worker->lock, flags);
+
+		while (!list_empty(&local_list)) {
+			signal_cb = list_first_entry(&local_list, struct synx_signal_cb, list);
+			list_del(&signal_cb->list);
+
+			struct synx_map_entry *map_entry;
+
+			if (signal_cb->flag & (SYNX_SIGNAL_FROM_CALLBACK | SYNX_SIGNAL_FROM_IPC)) {
+				map_entry = synx_util_get_map_entry(signal_cb->handle);
+				if (IS_ERR_OR_NULL(map_entry)) {
+					dprintk(SYNX_WARN,
+						"kthread %u: no clients to notify for %u\n",
+						worker->id, signal_cb->handle);
+					dprintk(SYNX_MEM,
+						"kthread %u: signal cb destroyed %pK\n",
+						worker->id, signal_cb);
+					kfree(signal_cb);
+					continue;
+				}
+
+				/* get reference on synx coredata for signal cb */
+				synx_util_get_object(map_entry->synx_obj);
+				signal_cb->synx_obj = map_entry->synx_obj;
+				synx_util_release_map_entry(map_entry);
+			}
+
+			synx_signal_handler(&signal_cb->cb_dispatch);
+		}
+	}
+
+	spin_lock_irqsave(&worker->lock, flags);
+	list_splice_init(&worker->task_list, &local_list);
+	spin_unlock_irqrestore(&worker->lock, flags);
+
+	while (!list_empty(&local_list)) {
+		signal_cb = list_first_entry(&local_list, struct synx_signal_cb, list);
+		list_del(&signal_cb->list);
+		dprintk(SYNX_WARN,
+			"kthread %u: Cleaning up unprocessed signal_cb %pK\n",
+			worker->id, signal_cb);
+		if (signal_cb->synx_obj)
+			synx_util_put_object(signal_cb->synx_obj);
+		kfree(signal_cb);
+	}
+
+	atomic_set(&worker->running, 0);
+	dprintk(SYNX_INFO, "Synx signal kthread %u stopped.\n", worker->id);
+	return 0;
+}
 
 void synx_external_callback(s32 sync_obj, int status, void *data)
 {
@@ -3422,29 +3531,6 @@ int synx_deregister_ops(
 }
 EXPORT_SYMBOL(synx_deregister_ops);
 
-static void synx_ipc_handler(struct work_struct *cb_dispatch)
-{
-	struct synx_signal_cb *signal_cb =
-		container_of(cb_dispatch, struct synx_signal_cb, cb_dispatch);
-	struct synx_map_entry *map_entry;
-
-	map_entry = synx_util_get_map_entry(signal_cb->handle);
-	if (IS_ERR_OR_NULL(map_entry)) {
-		dprintk(SYNX_WARN,
-			"no clients to notify for %u\n",
-			signal_cb->handle);
-		dprintk(SYNX_MEM, "signal cb destroyed %pK\n", signal_cb);
-		kfree(signal_cb);
-		return;
-	}
-
-	/* get reference on synx coredata for signal cb */
-	synx_util_get_object(map_entry->synx_obj);
-	signal_cb->synx_obj = map_entry->synx_obj;
-	synx_util_release_map_entry(map_entry);
-	synx_signal_handler(&signal_cb->cb_dispatch);
-}
-
 int synx_ipc_callback(u32 client_id,
 	s64 data, void *priv)
 {
@@ -3466,8 +3552,7 @@ int synx_ipc_callback(u32 client_id,
 	signal_cb->handle = handle;
 	signal_cb->flag = SYNX_SIGNAL_FROM_IPC;
 
-	INIT_WORK(&signal_cb->cb_dispatch, synx_ipc_handler);
-	queue_work(synx_impl_dev->wq_cb, &signal_cb->cb_dispatch);
+	synx_queue_to_kthread(signal_cb);
 
 	return SYNX_SUCCESS;
 }
@@ -3865,6 +3950,32 @@ static int __init synx_init(void)
 		goto err;
 	}
 
+	for (int i = 0; i < SYNX_KTHREAD_POOL_SIZE; i++) {
+		synx_signal_workers[i] = kzalloc(sizeof(struct synx_kthread_worker), GFP_KERNEL);
+		if (IS_ERR_OR_NULL(synx_signal_workers[i])) {
+			dprintk(SYNX_ERR, "Synx kthread worker %d allocation failed\n", i);
+			rc = -SYNX_NOMEM;
+			goto clean;
+		}
+		spin_lock_init(&synx_signal_workers[i]->lock);
+		init_waitqueue_head(&synx_signal_workers[i]->wq);
+		INIT_LIST_HEAD(&synx_signal_workers[i]->task_list);
+		atomic_set(&synx_signal_workers[i]->running, 0);
+		synx_signal_workers[i]->id = i;
+
+		synx_signal_workers[i]->task =
+			kthread_run(synx_signal_kthread_func, synx_signal_workers[i],
+				"synx_sig_kthread%d", i);
+		if (IS_ERR(synx_signal_workers[i]->task)) {
+			dprintk(SYNX_ERR, "Synx kthread %d creation failed: %ld\n",
+				i, PTR_ERR(synx_signal_workers[i]->task));
+			rc = PTR_ERR(synx_signal_workers[i]->task);
+			kfree(synx_signal_workers[i]);
+			synx_signal_workers[i] = NULL;
+			goto clean;
+		}
+	}
+
 	synx_impl_dev->cdsp_ssr.core_id = SYNX_CORE_NSP;
 	synx_impl_dev->cdsp_ssr.ssrcnt = 0;
 	synx_impl_dev->cdsp_ssr.nb.notifier_call = synx_ssr_restart_notifier;
@@ -3901,7 +4012,24 @@ static int __init synx_init(void)
 
 	return 0;
 
+clean:
+	for (int i = 0; i < SYNX_KTHREAD_POOL_SIZE; i++) {
+		if (synx_signal_workers[i]) {
+			if (!IS_ERR_OR_NULL(synx_signal_workers[i]->task))
+				kthread_stop(synx_signal_workers[i]->task);
+			kfree(synx_signal_workers[i]);
+			synx_signal_workers[i] = NULL;
+		}
+	}
 err:
+	if (synx_impl_dev->wq_cb) {
+		flush_workqueue(synx_impl_dev->wq_cb);
+		destroy_workqueue(synx_impl_dev->wq_cb);
+	}
+	if (synx_impl_dev->wq_cleanup) {
+		flush_workqueue(synx_impl_dev->wq_cleanup);
+		destroy_workqueue(synx_impl_dev->wq_cleanup);
+	}
 	if (!IS_ERR_OR_NULL(synx_impl_dev->cdsp_ssr.handle))
 		qcom_unregister_ssr_notifier(synx_impl_dev->cdsp_ssr.handle,
 			&synx_impl_dev->cdsp_ssr.nb);
@@ -3920,6 +4048,15 @@ fail:
 static void __exit synx_exit(void)
 {
 	struct error_node *err_node, *err_node_tmp;
+
+	for (int i = 0; i < SYNX_KTHREAD_POOL_SIZE; i++) {
+		if (synx_signal_workers[i]) {
+			if (!IS_ERR_OR_NULL(synx_signal_workers[i]->task))
+				kthread_stop(synx_signal_workers[i]->task);
+			kfree(synx_signal_workers[i]);
+			synx_signal_workers[i] = NULL;
+		}
+	}
 
 	flush_workqueue(synx_impl_dev->wq_cb);
 	flush_workqueue(synx_impl_dev->wq_cleanup);

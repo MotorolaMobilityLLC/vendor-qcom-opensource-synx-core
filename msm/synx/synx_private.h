@@ -23,6 +23,7 @@
 
 #define SYNX_WQ_CB_NAME             "hiprio_synx_cb_queue"
 #define SYNX_WQ_CB_THREADS          4
+#define SYNX_KTHREAD_POOL_SIZE      1
 #define SYNX_WQ_CLEANUP_NAME        "hiprio_synx_cleanup_queue"
 #define SYNX_WQ_CLEANUP_THREADS     2
 #define SYNX_MAX_NUM_BINDINGS       8
@@ -163,6 +164,7 @@ struct synx_signal_cb {
 	enum synx_signal_handler flag;
 	struct dma_fence_cb fence_cb;
 	struct work_struct cb_dispatch;
+	struct list_head list;
 };
 
 struct synx_coredata {
@@ -252,6 +254,15 @@ struct synx_implementation {
 #if IS_ENABLED(CONFIG_TARGET_ENABLE_ADSP)
 	struct synx_ssr adsp_ssr;
 #endif
+};
+
+struct synx_kthread_worker {
+	struct task_struct *task;
+	wait_queue_head_t wq;
+	struct list_head task_list;
+	spinlock_t lock;
+	atomic_t running;
+	unsigned int id;
 };
 
 /**
