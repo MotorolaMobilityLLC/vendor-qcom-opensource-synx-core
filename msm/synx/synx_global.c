@@ -1352,7 +1352,7 @@ int synx_global_recover(enum synx_core_id core_id)
 
 int synx_global_test_status_update_coredata(u32 idx,
 	enum synx_core_id id, u32 h_hwfence,
-	bool is_waiter)
+	bool is_waiter, bool skip_soccp_signal)
 {
 	int rc;
 	unsigned long flags;
@@ -1379,10 +1379,12 @@ int synx_global_test_status_update_coredata(u32 idx,
 	status = synx_g_obj->status;
 	/* if h_synx is still ACTIVE */
 	if (status == SYNX_STATE_ACTIVE || synx_g_obj->num_child != 0) {
-		synx_g_obj->refcount++;
-		synx_g_obj->subscribers |= (1UL << id);
-		if (is_waiter)
-			synx_g_obj->waiters |= (1UL << id);
+		if (!skip_soccp_signal) {
+			synx_g_obj->refcount++;
+			synx_g_obj->subscribers |= (1UL << id);
+			if (is_waiter)
+				synx_g_obj->waiters |= (1UL << id);
+		}
 		synx_g_obj->h_hwfence = h_hwfence;
 		status = SYNX_STATE_ACTIVE;
 	}

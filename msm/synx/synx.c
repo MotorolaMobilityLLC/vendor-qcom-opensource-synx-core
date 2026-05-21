@@ -2867,11 +2867,15 @@ static int synx_internal_get_handle_status(struct synx_import_indv_params *param
 {
 	u32 h_synx;
 	u32 status = SYNX_STATE_ACTIVE;
+	bool skip_soccp_signal;
+
 	if (IS_ERR_OR_NULL(params) || IS_ERR_OR_NULL(params->fence)
 		|| !(params->flags & SYNX_IMPORT_DMA_FENCE)) {
 		dprintk(SYNX_ERR, "Invalid params\n");
 		return -SYNX_INVALID;
 	}
+
+	skip_soccp_signal = (params->flags & SYNX_IMPORT_SKIP_SOCCP_SIGNAL) != 0;
 
 	h_synx = synx_util_get_fence_entry((u64)params->fence, 1);
 
@@ -2881,7 +2885,8 @@ static int synx_internal_get_handle_status(struct synx_import_indv_params *param
 	}
 
 	status = synx_global_test_status_update_coredata(
-		synx_util_global_idx(h_synx), SYNX_CORE_SOCCP, h_hwfence, is_waiter);
+		synx_util_global_idx(h_synx), SYNX_CORE_SOCCP,
+		h_hwfence, is_waiter, skip_soccp_signal);
 	if (status != SYNX_STATE_ACTIVE) {
 		if (status < 0) {
 			dprintk(SYNX_ERR, "Failed to update coredata err:%d \n", status);
@@ -2927,7 +2932,9 @@ static int synx_register_hw_fence(struct synx_client *client,
 
 	h_synx = *params->new_h_synx;
 	rc = hwfence_shared_ops.share_handle_status(
-			params, h_synx, &signal_status);
+			params,
+			(params->flags & SYNX_IMPORT_SKIP_SOCCP_SIGNAL) ? 0 : h_synx,
+			&signal_status);
 
 	if (rc != SYNX_SUCCESS) {
 		dprintk(SYNX_ERR,
@@ -3228,6 +3235,14 @@ static int synx_native_import_indv(struct synx_client *client,
 		params->flags &= ~SYNX_IMPORT_REUSABLE;
 	}
 
+	if ((flags & SYNX_IMPORT_SKIP_SOCCP_SIGNAL) &&
+		(client->session.type != SYNX_CLIENT_GFX_CTX0)) {
+		dprintk(SYNX_ERR,
+			"[sess :%llu] SYNX_IMPORT_SKIP_SOCCP_SIGNAL flag is not allowed for client type %u\n",
+			client->id, client->session.type);
+		return -SYNX_INVALID;
+	}
+
 	if ((params->flags & SYNX_IMPORT_SYNX_FENCE) && IS_HW_FENCE(hw_fence)) {
 
 		if (IS_ERR_OR_NULL(hwfence_shared_ops.get_fence)) {
@@ -3244,6 +3259,9 @@ static int synx_native_import_indv(struct synx_client *client,
 		}
 
 		params->flags = SYNX_IMPORT_GLOBAL_FENCE | SYNX_IMPORT_DMA_FENCE;
+
+		if (flags & SYNX_IMPORT_SKIP_SOCCP_SIGNAL)
+			params->flags |= SYNX_IMPORT_SKIP_SOCCP_SIGNAL;
 	}
 
 	if (likely(params->flags & SYNX_IMPORT_DMA_FENCE) && !IS_ERR_OR_NULL(params->fence)) {
@@ -3546,6 +3564,7 @@ struct synx_session *synx_internal_initialize(
 	if (params->name)
 		strscpy(client->name, params->name, sizeof(client->name));
 
+	client->session.type = params->id;
 	client->active = true;
 	client->dma_context = dma_fence_context_alloc(1);
 	client->id = atomic64_inc_return(&synx_counter);

@@ -408,16 +408,18 @@ int synx_global_fetch_handle_details(u32 idx, u32 *h_synx);
  * to hw fence entries if these operations are done separately
  * (signal coming in between the two ops).
  *
- * @param idx       : Global entry index
- * @param id        : Core to be set as waiter and subscriber (if unsignaled)
- * @param h_hwfence : hw_fence handle to be mapped.
- * @param is_waiter : Flag to set core as waiter.
+ * @param idx               : Global entry index
+ * @param id                : Core to be set as waiter and subscriber (if unsignaled)
+ * @param h_hwfence         : hw_fence handle to be mapped.
+ * @param is_waiter         : Flag to set core as waiter.
+ * @param skip_soccp_signal : If true, skips standard fence handling
+ *                            (used with SYNX_IMPORT_SKIP_SOCCP_SIGNAL)
  *
  * @return Status of global entry idx.
  */
 int synx_global_test_status_update_coredata(u32 idx,
 	enum synx_core_id id, u32 h_hwfence,
-	bool is_waiter);
+	bool is_waiter, bool skip_soccp_signal);
 
 
 /* Function to fetch global shared memory entry */
