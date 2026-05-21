@@ -11,7 +11,7 @@ endif
 
 #
 ifeq ($(CONFIG_SYNX_IMPL), true)
-ifneq (,$(call is-board-platform-in-list2,$(TARGET_BOARD_PLATFORM)))
+ifneq ($(call is-board-platform-in-list2, art),true)
 BOARD_VENDOR_KERNEL_MODULES += $(KERNEL_MODULES_OUT)/synx-impl.ko
 BOARD_VENDOR_RAMDISK_KERNEL_MODULES += $(KERNEL_MODULES_OUT)/synx-impl.ko
 BOARD_VENDOR_RAMDISK_RECOVERY_KERNEL_MODULES_LOAD += $(KERNEL_MODULES_OUT)/synx-impl.ko
