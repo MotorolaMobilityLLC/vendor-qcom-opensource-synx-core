@@ -66,8 +66,15 @@ static int synx_gmem_lock(u32 idx, unsigned long *flags)
 
 static void synx_gmem_unlock(u32 idx, unsigned long *flags)
 {
-	if (get_ipclite_feature(IPCLITE_GLOBAL_LOCK))
-		ipclite_global_spin_unlock(idx & 0xFF, flags);
+	int rc = SYNX_SUCCESS;
+
+	if (get_ipclite_feature(IPCLITE_GLOBAL_LOCK)) {
+		rc = ipclite_global_spin_unlock(idx & 0xFF, flags);
+		if (rc < 0) {
+			dprintk(SYNX_ERR, "Global spin lock failed for idx %u rc %d\n",
+				idx & 0xFF, rc);
+		}
+	}
 	else {
 		synx_gmem_lock_owner_clear(idx);
 		hwspin_unlock_irqrestore(synx_hwlock, flags);
@@ -78,7 +85,7 @@ int synx_global_get_clientdata(u32 idx, u64 *clientdata)
 {
 #if defined(CONFIG_EXTENSIBLE_GLCOREDATA)
 	if (!synx_is_valid_idx(idx) || !clientdata) {
-		dprintk(SYNX_ERR, "Invalid index %u clientdata %p", idx, clientdata);
+		dprintk(SYNX_ERR, "Invalid index %u clientdata %pK", idx, clientdata);
 		return -SYNX_INVALID;
 	}
 	struct synx_global_coredata *gl_coredata = synx_fetch_global_coredata_object(idx);
@@ -128,7 +135,7 @@ bool synx_fetch_global_shared_memory_handle_details(u32 synx_handle,
 	}
 	rc = synx_gmem_lock(idx, &flags);
 	if (rc) {
-		dprintk(SYNX_ERR, "Failed to lock entry %u\n", idx);
+		dprintk(SYNX_ERR, "Failed to lock entry for idx %u, rc %d\n", idx, rc);
 		return false;
 	}
 	entry = synx_fetch_global_coredata_object(idx);
@@ -154,7 +161,7 @@ int synx_global_dump_shared_memory(void)
 		rc = synx_gmem_lock(idx, &flags);
 
 		if (rc) {
-			dprintk(SYNX_ERR, "Failed to lock entry %d\n", idx);
+			dprintk(SYNX_ERR, "Failed to lock entry for idx %d, rc %d\n", idx, rc);
 			return rc;
 		}
 
@@ -171,7 +178,7 @@ int synx_global_dump_shared_memory(void)
 		rc = synx_gmem_lock(idx, &flags);
 
 		if (rc) {
-			dprintk(SYNX_ERR, "Failed to lock entry %d\n", idx);
+			dprintk(SYNX_ERR, "Failed to lock entry for idx %d, rc %d\n", idx, rc);
 			return rc;
 		}
 
@@ -247,7 +254,7 @@ u32 synx_global_map_core_id(enum synx_core_id id)
 		host_id = IPCMEM_LPASS; break;
 	default:
 		host_id = IPCMEM_NUM_HOSTS;
-		dprintk(SYNX_ERR, "invalid core id\n");
+		dprintk(SYNX_ERR, "invalid core id %u\n", id);
 	}
 
 	return host_id;
@@ -259,8 +266,10 @@ int synx_global_memory_is_empty(void)
 	const u32 size = SYNX_GLOBAL_MAX_OBJS;
 	struct synx_global_coredata *synx_g_obj;
 
-	if (!synx_gmem.table)
+	if (!synx_gmem.table) {
+		dprintk(SYNX_ERR, "synx_gmem is NULL\n");
 		return -SYNX_NOMEM;
+	}
 
 	index = find_next_bit((unsigned long *)synx_gmem.bitmap,
 			size, index + 1);
@@ -334,6 +343,9 @@ int synx_global_alloc_index(u32 *idx)
 			if (full_scans > max_full_scans) {
 				spin_unlock(&next_search_idx_lock);
 				rc = -SYNX_NOMEM;
+				dprintk(SYNX_ERR,
+					"full_scans %d exceeds max_full_scans %d\n",
+					full_scans, max_full_scans);
 				break;
 			}
 			spin_unlock(&next_search_idx_lock);
@@ -341,6 +353,8 @@ int synx_global_alloc_index(u32 *idx)
 		} else if (index >= limit) {
 			spin_unlock(&next_search_idx_lock);
 			rc = -SYNX_NOMEM;
+			dprintk(SYNX_ERR,
+					"index %u exceeds limit %u\n", index, limit);
 			break;
 		}
 
@@ -381,7 +395,8 @@ int synx_global_init_coredata(u32 h_synx, u64 security_key)
 
 	rc = synx_gmem_lock(idx, &flags);
 	if (rc) {
-		dprintk(SYNX_ERR, "Failed to lock entry %u\n", idx);
+		dprintk(SYNX_ERR, "Failed to lock entry for idx %u for h_synx 0x%x, rc %d\n",
+			idx, h_synx, rc);
 		return rc;
 	}
 	synx_g_obj = synx_fetch_global_coredata_object(idx);
@@ -419,15 +434,10 @@ int synx_global_init_coredata(u32 h_synx, u64 security_key)
 		return -SYNX_INVALID;
 	}
 #if defined(CONFIG_EXTENSIBLE_GLCOREDATA)
-	if (synx_g_obj->security_key != 0) {
-		dprintk(SYNX_ERR, "Security key not cleared for idx %u\n", idx);
-		synx_gmem_unlock(idx, &flags);
-		return -SYNX_INVALID;
-	}
-	if (synx_g_obj->client_data != 0) {
+	if (synx_g_obj->security_key != 0 || synx_g_obj->client_data != 0) {
 		dprintk(SYNX_ERR,
-			"client_data entry not cleared for idx %u, client_data 0x%llx\n",
-			idx, synx_g_obj->client_data);
+			"Security key or client data 0x%llx not cleared for idx %u\n",
+			synx_g_obj->client_data, idx);
 		synx_gmem_unlock(idx, &flags);
 		return -SYNX_INVALID;
 	}
@@ -489,7 +499,7 @@ int synx_global_get_waiting_cores(u32 idx, bool *cores)
 
 	rc = synx_gmem_lock(idx, &flags);
 	if (rc) {
-		dprintk(SYNX_ERR, "Failed to lock entry %u\n", idx);
+		dprintk(SYNX_ERR, "Failed to lock entry for idx %u, rc %d\n", idx, rc);
 		return rc;
 	}
 	synx_g_obj = synx_fetch_global_coredata_object(idx);
@@ -517,7 +527,7 @@ int synx_global_set_waiting_core(u32 idx, enum synx_core_id id)
 
 	rc = synx_gmem_lock(idx, &flags);
 	if (rc) {
-		dprintk(SYNX_ERR, "Failed to lock entry %u\n", idx);
+		dprintk(SYNX_ERR, "Failed to lock entry for idx %u, rc %d\n", idx, rc);
 		return rc;
 	}
 	synx_g_obj = synx_fetch_global_coredata_object(idx);
@@ -549,7 +559,7 @@ int synx_global_get_subscribed_cores(u32 idx, bool *cores)
 
 	rc = synx_gmem_lock(idx, &flags);
 	if (rc) {
-		dprintk(SYNX_ERR, "Failed to lock entry %u\n", idx);
+		dprintk(SYNX_ERR, "Failed to lock entry for idx %u, rc %d\n", idx, rc);
 		return rc;
 	}
 	synx_g_obj = synx_fetch_global_coredata_object(idx);
@@ -579,7 +589,7 @@ int synx_global_fetch_handle_details(u32 idx, u32 *h_synx)
 
 	rc = synx_gmem_lock(idx, &flags);
 	if (rc) {
-		dprintk(SYNX_ERR, "Failed to lock entry %u\n", idx);
+		dprintk(SYNX_ERR, "Failed to lock entry for idx %u, rc %d\n", idx, rc);
 		return rc;
 	}
 	synx_g_obj = synx_fetch_global_coredata_object(idx);
@@ -607,7 +617,7 @@ int synx_global_set_subscribed_core(u32 idx, enum synx_core_id id)
 
 	rc = synx_gmem_lock(idx, &flags);
 	if (rc) {
-		dprintk(SYNX_ERR, "Failed to lock entry %u\n", idx);
+		dprintk(SYNX_ERR, "Failed to lock entry for idx %u, rc %d\n", idx, rc);
 		return rc;
 	}
 	synx_g_obj = synx_fetch_global_coredata_object(idx);
@@ -635,7 +645,7 @@ int synx_global_clear_subscribed_core(u32 idx, enum synx_core_id id)
 
 	rc = synx_gmem_lock(idx, &flags);
 	if (rc) {
-		dprintk(SYNX_ERR, "Failed to lock entry %u\n", idx);
+		dprintk(SYNX_ERR, "Failed to lock entry for idx %u, rc %d\n", idx, rc);
 		return rc;
 	}
 	synx_g_obj = synx_fetch_global_coredata_object(idx);
@@ -664,7 +674,7 @@ u32 synx_global_get_parents_num(u32 idx)
 
 	rc = synx_gmem_lock(idx, &flags);
 	if (rc) {
-		dprintk(SYNX_ERR, "Failed to lock entry %u\n", idx);
+		dprintk(SYNX_ERR, "Failed to lock entry for idx %u, rc %d\n", idx, rc);
 		return rc;
 	}
 	synx_g_obj = synx_fetch_global_coredata_object(idx);
@@ -711,7 +721,7 @@ int synx_global_get_parents(u32 idx, u32 *parents)
 
 	rc = synx_gmem_lock(idx, &flags);
 	if (rc) {
-		dprintk(SYNX_ERR, "Failed to lock entry %u\n", idx);
+		dprintk(SYNX_ERR, "Failed to lock entry for idx %u, rc %d\n", idx, rc);
 		return rc;
 	}
 	synx_g_obj = synx_fetch_global_coredata_object(idx);
@@ -740,7 +750,7 @@ u32 synx_global_get_status(u32 idx)
 
 	rc = synx_gmem_lock(idx, &flags);
 	if (rc) {
-		dprintk(SYNX_ERR, "Failed to lock entry %u\n", idx);
+		dprintk(SYNX_ERR, "Failed to lock entry for idx %u, rc %d\n", idx, rc);
 		return rc;
 	}
 	synx_g_obj = synx_fetch_global_coredata_object(idx);
@@ -771,7 +781,7 @@ int synx_global_get_status_and_check_waiter(u32 idx,
 
 	rc = synx_gmem_lock(idx, &flags);
 	if (rc) {
-		dprintk(SYNX_ERR, "Failed to lock entry %u\n", idx);
+		dprintk(SYNX_ERR, "Failed to lock entry for idx %u rc %d\n", idx, rc);
 		return rc;
 	}
 	synx_g_obj = synx_fetch_global_coredata_object(idx);
@@ -805,7 +815,7 @@ u32 synx_global_test_status_set_wait(u32 idx,
 
 	rc = synx_gmem_lock(idx, &flags);
 	if (rc) {
-		dprintk(SYNX_ERR, "Failed to lock entry %u\n", idx);
+		dprintk(SYNX_ERR, "Failed to lock entry for idx %u, rc %d\n", idx, rc);
 		return 0;
 	}
 	synx_g_obj = synx_fetch_global_coredata_object(idx);
@@ -848,7 +858,7 @@ int synx_global_test_status_set_parent_child_wait(u32 idx,
 
 	rc = synx_gmem_lock(idx, &flags);
 	if (rc) {
-		dprintk(SYNX_ERR, "Failed to lock entry %u\n", idx);
+		dprintk(SYNX_ERR, "Failed to lock entry for idx %u, rc %d\n", idx, rc);
 		return 0;
 	}
 	synx_g_obj = synx_fetch_global_coredata_object(idx);
@@ -856,7 +866,8 @@ int synx_global_test_status_set_parent_child_wait(u32 idx,
 	status = synx_g_obj->status;
 	if (synx_g_obj->num_child != 0) {
 		dprintk(SYNX_ERR,
-			"composite h_synx cannot be directly marked as waiting client.");
+			"composite h_synx 0x%x cannot be directly marked as waiting client.",
+			synx_g_obj->handle);
 		synx_gmem_unlock(idx, &flags);
 		return -SYNX_INVALID;
 	}
@@ -906,7 +917,7 @@ int synx_global_update_status_core(u32 idx,
 	u32 status, bool is_recursion, u64 client_data)
 {
 	u32 i, p_idx;
-	int rc;
+	int rc = SYNX_SUCCESS;
 	bool clear = false;
 	unsigned long flags;
 	uint64_t data;
@@ -914,15 +925,17 @@ int synx_global_update_status_core(u32 idx,
 	u32 h_parents[SYNX_GLOBAL_MAX_PARENTS] = {0};
 	bool wait_cores[SYNX_CORE_MAX] = {false};
 
-	if (!synx_gmem.table)
+	if (!synx_gmem.table) {
+		dprintk(SYNX_ERR, "synx_gmem is NULL\n");
 		return -SYNX_NOMEM;
+	}
 
 	if (!synx_is_valid_idx(idx) || status <= SYNX_STATE_ACTIVE)
 		return -SYNX_INVALID;
 
 	rc = synx_gmem_lock(idx, &flags);
 	if (rc) {
-		dprintk(SYNX_ERR, "Failed to lock entry %u\n", idx);
+		dprintk(SYNX_ERR, "Failed to lock entry for idx %u, rc %d\n", idx, rc);
 		return rc;
 	}
 	synx_g_obj = synx_fetch_global_coredata_object(idx);
@@ -933,6 +946,9 @@ int synx_global_update_status_core(u32 idx,
 	if (synx_g_obj->num_child != 0) {
 		/* composite handle cannot be signaled directly*/
 		if (!is_recursion) {
+			dprintk(SYNX_ERR,
+				"signal of composite h_synx 0x%x not allowed\n",
+				synx_g_obj->handle);
 			synx_gmem_unlock(idx, &flags);
 			return -SYNX_INVALID;
 		}
@@ -1011,12 +1027,11 @@ int synx_global_update_status_core(u32 idx,
 				synx_qtimer_get_ticks(), synx_g_obj->handle, synx_g_obj->status);
 			dprintk(SYNX_TRACE, "B|%d|sending_intr AON %llu h_synx 0x%x|\n",
 				current->pid, synx_qtimer_get_ticks(), synx_g_obj->handle);
-			if (ipclite_msg_send(
-				synx_global_map_core_id(i),
-				data))
+			rc = ipclite_msg_send(synx_global_map_core_id(i), data);
+			if (rc < 0)
 				dprintk(SYNX_ERR,
-					"ipc signaling %llu to core %u failed\n",
-					data, i);
+					"ipc signaling h_synx 0x%x with status %u to core %u failed rc %d\n",
+					(u32)(data >> 32), (u32)data, i, rc);
 			dprintk(SYNX_TRACE, "E|%d|sending_intr AON %llu h_synx 0x%x|\n",
 				current->pid, synx_qtimer_get_ticks(), synx_g_obj->handle);
 		}
@@ -1030,7 +1045,7 @@ int synx_global_update_status_core(u32 idx,
 		synx_global_update_status_core(p_idx, status, true, SYNX_NO_CLIENT_DATA);
 	}
 
-	return SYNX_SUCCESS;
+	return rc;
 }
 
 int synx_global_update_status(u32 idx, u32 status, u64 client_data)
@@ -1052,14 +1067,20 @@ int synx_global_update_status(u32 idx, u32 status, u64 client_data)
 
 	rc = synx_gmem_lock(idx, &flags);
 	if (rc) {
-		dprintk(SYNX_ERR, "Failed to lock entry %u\n", idx);
+		dprintk(SYNX_ERR, "Failed to lock entry for idx %u, rc %d\n", idx, rc);
 		return rc;
 	}
 	synx_g_obj = synx_fetch_global_coredata_object(idx);
 	if (synx_g_obj->num_child != 0) {
 		/* composite handle cannot be signaled */
+		dprintk(SYNX_ERR,
+			"composite handle cannot be signaled directly idx %u h_synx 0x%x\n",
+			idx, synx_g_obj->handle);
 		goto fail;
 	} else if (synx_g_obj->status != SYNX_STATE_ACTIVE) {
+		dprintk(SYNX_ERR,
+			"h_synx 0x%x status %u is already signaled\n",
+			synx_g_obj->handle, synx_g_obj->status);
 		rc = -SYNX_ALREADY;
 		goto fail;
 	}
@@ -1090,15 +1111,17 @@ int synx_global_get_ref(u32 idx)
 
 	rc = synx_gmem_lock(idx, &flags);
 	if (rc) {
-		dprintk(SYNX_ERR, "Failed to lock entry %u\n", idx);
+		dprintk(SYNX_ERR, "Failed to lock entry for idx %u, rc %d\n", idx, rc);
 		return rc;
 	}
 	synx_g_obj = synx_fetch_global_coredata_object(idx);
 	synx_global_print_data(synx_g_obj, __func__);
 	if (synx_g_obj->handle && synx_g_obj->refcount)
 		synx_g_obj->refcount++;
-	else
+	else {
+		dprintk(SYNX_ERR, "No entry found for idx %u\n", idx);
 		rc = -SYNX_NOENT;
+	}
 	synx_gmem_unlock(idx, &flags);
 
 	return rc;
@@ -1123,7 +1146,7 @@ void synx_global_put_ref(u32 idx)
 
 	rc = synx_gmem_lock(idx, &flags);
 	if (rc) {
-		dprintk(SYNX_ERR, "Failed to lock entry %u\n", idx);
+		dprintk(SYNX_ERR, "Failed to lock entry for idx %u, rc %d\n", idx, rc);
 		return;
 	}
 	synx_g_obj = synx_fetch_global_coredata_object(idx);
@@ -1166,8 +1189,10 @@ int synx_global_merge(u32 *idx_list, u32 num_list, u32 p_idx)
 		return SYNX_SUCCESS;
 
 	rc = synx_gmem_lock(p_idx, &flags);
-	if (rc)
+	if (rc) {
+		dprintk(SYNX_ERR, "Failed to lock entry for p_idx %u, rc %d\n", p_idx, rc);
 		return rc;
+	}
 	synx_g_obj = synx_fetch_global_coredata_object(p_idx);
 	if (synx_g_obj->handle && synx_g_obj->refcount) {
 		synx_g_obj->num_child += num_list;
@@ -1185,7 +1210,7 @@ int synx_global_merge(u32 *idx_list, u32 num_list, u32 p_idx)
 
 		rc = synx_gmem_lock(idx, &flags);
 		if (rc) {
-			dprintk(SYNX_ERR, "Failed to lock entry %u\n", idx);
+			dprintk(SYNX_ERR, "Failed to lock entry for idx %u, rc %d\n", idx, rc);
 			goto fail;
 		}
 
@@ -1199,8 +1224,9 @@ int synx_global_merge(u32 *idx_list, u32 num_list, u32 p_idx)
 
 		if (i >= SYNX_GLOBAL_MAX_PARENTS) {
 			rc = -SYNX_NOMEM;
-			dprintk(SYNX_ERR, "Number of parents exceeded the limit for h_synx 0x%x\n",
-				synx_g_obj->handle);
+			dprintk(SYNX_ERR,
+				"Number of parents exceeded limit for h_synx 0x%x idx %u p_idx %u\n",
+				synx_g_obj->handle, idx, p_idx);
 			synx_gmem_unlock(idx, &flags);
 			goto fail;
 		}
@@ -1224,8 +1250,10 @@ int synx_global_merge(u32 *idx_list, u32 num_list, u32 p_idx)
 	}
 
 	rc = synx_gmem_lock(p_idx, &flags);
-	if (rc)
+	if (rc) {
+		dprintk(SYNX_ERR, "Failed to lock entry for p_idx %u, rc %d\n", p_idx, rc);
 		goto fail;
+	}
 	synx_g_obj = synx_fetch_global_coredata_object(p_idx);
 	synx_g_obj->num_child -= num_child_signaled;
 	if (synx_g_obj->num_child == 0 && num_child_signaled)
@@ -1243,8 +1271,10 @@ int synx_global_merge(u32 *idx_list, u32 num_list, u32 p_idx)
 
 fail:
 	err = synx_gmem_lock(p_idx, &flags);
-	if (err)
+	if (err) {
+		dprintk(SYNX_ERR, "Failed to lock entry for p_idx %u, err %d\n", p_idx, err);
 		return err;
+	}
 
 	synx_g_obj = synx_fetch_global_coredata_object(p_idx);
 	synx_g_obj->num_child -= (num_child_signaled + (num_list - j));
@@ -1297,8 +1327,10 @@ int synx_global_recover_interop(enum synx_core_id core_id,
 	while (idx < size) {
 		update = false;
 		rc = synx_gmem_lock(idx, &flags);
-		if (rc)
+		if (rc) {
+			dprintk(SYNX_ERR, "Failed to lock entry for idx %u, rc %d\n", idx, rc);
 			goto free;
+		}
 		synx_g_obj = synx_fetch_global_coredata_object(idx);
 		if (synx_g_obj->refcount &&
 			 synx_g_obj->subscribers & (1UL << core_id)) {
@@ -1371,7 +1403,7 @@ int synx_global_test_status_update_coredata(u32 idx,
 
 	rc = synx_gmem_lock(idx, &flags);
 	if (rc) {
-		dprintk(SYNX_ERR, "Failed to lock entry %u\n", idx);
+		dprintk(SYNX_ERR, "Failed to lock entry for idx %u, rc %d\n", idx, rc);
 		return rc;
 	}
 	synx_g_obj = synx_fetch_global_coredata_object(idx);
@@ -1427,8 +1459,10 @@ int synx_global_recover_index(enum synx_core_id core_id, bool global_unlock,
 	}
 
 	rc = synx_gmem_lock(idx, &flags);
-	if (rc)
+	if (rc) {
+		dprintk(SYNX_ERR, "Failed to lock entry for idx %u, rc %d\n", idx, rc);
 		return rc;
+	}
 	synx_g_obj = synx_fetch_global_coredata_object(idx);
 	if (synx_g_obj->refcount &&
 			synx_g_obj->subscribers & (1UL << core_id)) {
