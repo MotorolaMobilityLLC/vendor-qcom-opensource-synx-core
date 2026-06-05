@@ -130,7 +130,7 @@ bool synx_fetch_global_shared_memory_handle_details(u32 synx_handle,
 		return false;
 	}
 	entry = synx_fetch_global_coredata_object(idx);
-	memcpy(synx_global_entry, entry, glcoredata_size);
+	memcpy(synx_global_entry, entry, sizeof(struct synx_global_coredata));
 	synx_gmem_unlock(idx, &flags);
 
 	return true;
@@ -698,6 +698,40 @@ u32 synx_global_get_status(u32 idx)
 	synx_gmem_unlock(idx, &flags);
 
 	return status;
+}
+
+int synx_global_get_status_and_check_waiter(u32 idx,
+	enum synx_core_id id, u32 *status, bool *is_waiter)
+{
+	int rc;
+	unsigned long flags;
+	struct synx_global_coredata *synx_g_obj;
+
+	if (!synx_gmem.table) {
+		dprintk(SYNX_ERR, "synx_gmem is NULL\n");
+		return -SYNX_INVALID;
+	}
+
+	if (!synx_is_valid_idx(idx) || id >= SYNX_CORE_MAX ||
+		!status || !is_waiter) {
+		dprintk(SYNX_ERR, "invalid params idx:%u id:%u\n", idx, id);
+		return -SYNX_INVALID;
+	}
+
+	rc = synx_gmem_lock(idx, &flags);
+	if (rc) {
+		dprintk(SYNX_ERR, "Failed to lock entry %u\n", idx);
+		return rc;
+	}
+	synx_g_obj = synx_fetch_global_coredata_object(idx);
+	if (synx_g_obj->num_child == 0)
+		*status = synx_g_obj->status;
+	else
+		*status = SYNX_STATE_ACTIVE;
+	*is_waiter = (synx_g_obj->waiters & (1UL << id)) ? true : false;
+	synx_gmem_unlock(idx, &flags);
+
+	return SYNX_SUCCESS;
 }
 
 u32 synx_global_test_status_set_wait(u32 idx,
@@ -1314,7 +1348,7 @@ int synx_global_recover_index(enum synx_core_id core_id, bool global_unlock,
 	struct synx_global_coredata *synx_g_obj;
 	bool clear = false;
 	bool update = false;
-	uint32_t h_synx, h_hwfence;
+	uint32_t h_synx = 0, h_hwfence = 0;
 
 	if (!synx_gmem.table) {
 		dprintk(SYNX_ERR, "synx_gmem is NULL\n");

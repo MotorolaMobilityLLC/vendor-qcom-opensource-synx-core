@@ -43,6 +43,20 @@ KBUILD_CPPFLAGS += -DCONFIG_SYNX_SUN=1
 ccflags-y += -DCONFIG_SYNX_SUN=1
 endif
 
+ifeq ($(CONFIG_ARCH_SERAPH), y)
+$(info within KBUILD file CONFIG_ARCH_SERAPH = $(CONFIG_ARCH_SERAPH))
+$(info within KBUILD file SYNX_IMPL_ROOT= $(SYNX_IMPL_ROOT))
+# include $(SYNX_ROOT)/config/seraph.mk
+KBUILD_CPPFLAGS += -DCONFIG_SYNX_SERAPH=1
+#KBUILD_CPPFLAGS += -DCONFIG_ADSP_SERAPH=1
+ccflags-y += -DCONFIG_SYNX_IMPL=1
+ccflags-y += -DCONFIG_SYNX_SERAPH=1
+#ccflags-y += -DCONFIG_ADSP_SERAPH=1
+subdir-ccflags-y += -DCONFIG_SYNX_SERAPH=1
+subdir-ccflags-y += -DCONFIG_SYNX_IMPL=1
+KBUILD_CPPFLAGS += -DCONFIG_SYNX_IMPL=1
+endif
+
 obj-m += synx-impl.o
 
 obj-m += synx/ipclite.o
