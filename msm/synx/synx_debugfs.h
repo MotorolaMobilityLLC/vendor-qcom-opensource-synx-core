@@ -15,6 +15,8 @@
 
 #define STATE_NAME_SPACE (4)
 
+u64 synx_qtimer_get_ticks(void);
+
 enum synx_columns_level {
 	NAME_COLUMN         = 0x00000001,
 	ID_COLUMN           = 0x00000002,

@@ -817,8 +817,8 @@ u32 synx_global_test_status_set_wait(u32 idx,
 		status = SYNX_STATE_ACTIVE;
 	}
 	else
-		dprintk(SYNX_DBG, "handle %u already signaled %u",
-			synx_g_obj->handle, synx_g_obj->status);
+		dprintk(SYNX_DBG, "AON %llu handle 0x%x already signaled, status %u",
+			synx_qtimer_get_ticks(), synx_g_obj->handle, synx_g_obj->status);
 	synx_gmem_unlock(idx, &flags);
 
 	return status;
@@ -883,7 +883,7 @@ int synx_global_test_status_set_parent_child_wait(u32 idx,
 			synx_gmem_unlock(idx, &flags);
 			for (i = 0; i < SYNX_GLOBAL_MAX_PARENTS; i++) {
 				if (h_parents[i] != 0) {
-					dprintk(SYNX_DBG, "Setting waiter for parent idx %d\n",
+					dprintk(SYNX_VERB, "Setting waiter for parent idx %d\n",
 						h_parents[i]);
 					parent_status =
 						synx_global_test_status_set_wait(h_parents[i], id);
@@ -895,8 +895,8 @@ int synx_global_test_status_set_parent_child_wait(u32 idx,
 			return status;
 		}
 	} else
-		dprintk(SYNX_DBG, "handle %u already signaled %u\n",
-			synx_g_obj->handle, synx_g_obj->status);
+		dprintk(SYNX_DBG, "AON %llu handle 0x%x already signaled, status %u\n",
+			synx_qtimer_get_ticks(), synx_g_obj->handle, synx_g_obj->status);
 	synx_gmem_unlock(idx, &flags);
 
 	return status;
@@ -960,8 +960,8 @@ int synx_global_update_status_core(u32 idx,
 			/* pending notification from  handles */
 			data = 0;
 			dprintk(SYNX_DBG,
-				"Child notified parent handle %u, pending %u\n",
-				synx_g_obj->handle, synx_g_obj->num_child);
+				"AON %llu child notified parent handle 0x%x, pending %u\n",
+				synx_qtimer_get_ticks(), synx_g_obj->handle, synx_g_obj->num_child);
 		}
 	} else {
 		if (!IS_REUSABLE_FENCE(synx_g_obj->handle) &&
@@ -1007,14 +1007,18 @@ int synx_global_update_status_core(u32 idx,
 			if (!wait_cores[i])
 				continue;
 			dprintk(SYNX_DBG,
-				"invoking ipc signal handle %u, status %u\n",
-				synx_g_obj->handle, synx_g_obj->status);
+				"AON %llu invoking ipc signal handle 0x%x, status %u\n",
+				synx_qtimer_get_ticks(), synx_g_obj->handle, synx_g_obj->status);
+			dprintk(SYNX_TRACE, "B|%d|sending_intr AON %llu HANDLE 0x%x|\n",
+				current->pid, synx_qtimer_get_ticks(), synx_g_obj->handle);
 			if (ipclite_msg_send(
 				synx_global_map_core_id(i),
 				data))
 				dprintk(SYNX_ERR,
 					"ipc signaling %llu to core %u failed\n",
 					data, i);
+			dprintk(SYNX_TRACE, "E|%d|sending_intr AON %llu HANDLE 0x%x|\n",
+				current->pid, synx_qtimer_get_ticks(), synx_g_obj->handle);
 		}
 	}
 
@@ -1383,7 +1387,7 @@ int synx_global_test_status_update_coredata(u32 idx,
 		status = SYNX_STATE_ACTIVE;
 	}
 	else
-		dprintk(SYNX_DBG, "handle %u already signaled %u",
+		dprintk(SYNX_VERB, "handle %u already signaled %u",
 			synx_g_obj->handle, synx_g_obj->status);
 	synx_gmem_unlock(idx, &flags);
 
@@ -1448,7 +1452,7 @@ int synx_global_recover_index(enum synx_core_id core_id, bool global_unlock,
 		dprintk(SYNX_MEM, "released global idx %u\n", idx);
 	}
 
-	dprintk(SYNX_DBG, "h_synx %u, h_hwfence %u, curr state %u, status %u",
+	dprintk(SYNX_INFO, "h_synx %u, h_hwfence %u, curr state %u, status %u",
 		h_synx, h_hwfence, state, status);
 
 	return rc;
@@ -1468,18 +1472,18 @@ int synx_global_mem_init(void)
 	}
 
 	memset(mem_info.virt_base, 0, mem_info.size);
-	dprintk(SYNX_DBG, "global shared memory %pK size %u\n",
+	dprintk(SYNX_VERB, "global shared memory %pK size %u\n",
 		mem_info.virt_base, mem_info.size);
 
 	synx_gmem.bitmap = (u32 *)mem_info.virt_base;
 	synx_gmem.locks = synx_gmem.bitmap + bitmap_size;
 	synx_gmem.table =
 		(struct synx_global_coredata *)(synx_gmem.locks + 2);
-	dprintk(SYNX_DBG, "global memory bitmap %pK, table %pK\n",
+	dprintk(SYNX_VERB, "global memory bitmap %pK, table %pK\n",
 		synx_gmem.bitmap, synx_gmem.table);
 	glcoredata_size = (mem_info.custom_value == 0) ?
 		sizeof(struct synx_global_coredata) : mem_info.custom_value;
-	dprintk(SYNX_DBG, "Global coredata size is %u\n", glcoredata_size);
+	dprintk(SYNX_VERB, "Global coredata size is %u\n", glcoredata_size);
 
 	gl_coredata = synx_fetch_global_coredata_object(SYNX_GLOBAL_MAX_OBJS);
 	if ((uintptr_t)gl_coredata > (uintptr_t)((uint8_t *)mem_info.virt_base + mem_info.size)) {
