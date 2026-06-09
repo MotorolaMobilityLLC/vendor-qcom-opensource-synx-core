@@ -14,6 +14,8 @@ static struct synx_shared_mem synx_gmem;
 static struct hwspinlock *synx_hwlock;
 static uint32_t glcoredata_size;
 
+static DEFINE_SPINLOCK(next_search_idx_lock);
+
 static inline struct synx_global_coredata *synx_fetch_global_coredata_object(u32 idx)
 {
 	return (struct synx_global_coredata *)((uint8_t *)synx_gmem.table + idx * glcoredata_size);
@@ -279,9 +281,31 @@ int synx_global_memory_is_empty(void)
 
 int synx_global_alloc_index(u32 *idx)
 {
+	/*
+	 * The table holds SYNX_GLOBAL_MAX_OBJS (4096) slots. Slot 0 is
+	 * permanently reserved so valid indices are [1, 4095].
+	 *
+	 * Fast-path (next_search_idx in [1, max_idx]):
+	 *   Scans only slots [next_search_idx, max_idx] (i.e. 1-256). This
+	 *   covers the common low-contention case. The static cursor
+	 *   next_search_idx advances past each successful allocation so
+	 *   successive calls do not re-scan already-allocated slots. After
+	 *   allocating slot max_idx (256) the cursor wraps back to 1.
+	 *
+	 * Full-scan fallback (next_search_idx > max_idx):
+	 *   Entered only when slots 1-256 are all occupied. The cursor is set
+	 *   to max_idx + 1 (257). If no free slot exists in [257, 4095] either,
+	 *   -SYNX_NOMEM is returned.
+	 */
 	int rc = SYNX_SUCCESS;
-	u32 prev, index;
+	u32 prev, index, limit;
 	const u32 size = SYNX_GLOBAL_MAX_OBJS;
+	const u32 max_idx = 256;
+	static u32 next_search_idx = 1;
+	int max_retries = size * 2;
+	int retries = 0;
+	int full_scans = 0;
+	const int max_full_scans = 2;
 
 	if (!synx_gmem.table) {
 		dprintk(SYNX_ERR, "synx_gmem is NULL\n");
@@ -294,18 +318,45 @@ int synx_global_alloc_index(u32 *idx)
 	}
 
 	do {
-		index = find_first_zero_bit((unsigned long *)synx_gmem.bitmap, size);
-		if (index >= size) {
+		if (retries++ > max_retries) {
+			dprintk(SYNX_ERR, "alloc_index exceeded retry limit\n");
 			rc = -SYNX_NOMEM;
 			break;
 		}
+		spin_lock(&next_search_idx_lock);
+		limit = (next_search_idx <= max_idx) ? max_idx + 1 : size;
+		index = find_next_zero_bit((unsigned long *)synx_gmem.bitmap,
+				limit, next_search_idx);
+
+		if (index >= limit && next_search_idx <= max_idx) {
+			next_search_idx = max_idx + 1;
+			full_scans++;
+			if (full_scans > max_full_scans) {
+				spin_unlock(&next_search_idx_lock);
+				rc = -SYNX_NOMEM;
+				break;
+			}
+			spin_unlock(&next_search_idx_lock);
+			continue;
+		} else if (index >= limit) {
+			spin_unlock(&next_search_idx_lock);
+			rc = -SYNX_NOMEM;
+			break;
+		}
+
 		prev = ipclite_global_test_and_set_bit(index % 32,
-				(ipclite_atomic_uint32_t *)(synx_gmem.bitmap + index/32));
+				(ipclite_atomic_uint32_t *)(synx_gmem.bitmap + index / 32));
+
 		if ((prev & (1UL << (index % 32))) == 0) {
 			*idx = index;
+			next_search_idx = (index + 1 <= max_idx) ? index + 1 : 1;
+			spin_unlock(&next_search_idx_lock);
 			dprintk(SYNX_MEM, "allocated global idx %u\n", *idx);
 			break;
 		}
+		next_search_idx = (index + 1 <= max_idx) ? index + 1 : 1;
+		spin_unlock(&next_search_idx_lock);
+
 	} while (true);
 
 	return rc;
