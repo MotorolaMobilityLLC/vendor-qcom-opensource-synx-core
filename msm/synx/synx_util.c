@@ -1553,6 +1553,7 @@ int synx_util_alloc_cb_entry(struct synx_client *client,
 
 	cb = &client->cb_table[idx];
 	memset(cb, 0, sizeof(*cb));
+	INIT_LIST_HEAD(&cb->node);
 	cb->is_valid = true;
 	cb->client = client;
 	cb->idx = idx;

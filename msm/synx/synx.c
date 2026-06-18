@@ -1596,11 +1596,19 @@ static int synx_native_cancel_async_wait_core(struct synx_session *session,
 			break;
 		case 2:
 			/* no cancellation cb */
+			list_del_init(&synx_cb->node);
+			if (IS_REUSABLE_FENCE(params->h_synx)) {
+				mutex_unlock(&synx_obj->obj_lock);
+				cancel_work_sync(&synx_cb->cb_dispatch);
+				mutex_lock(&client->event_q_lock);
+				list_del_init(&cb_payload->node);
+				mutex_unlock(&client->event_q_lock);
+				mutex_lock(&synx_obj->obj_lock);
+			}
 			if (synx_util_clear_cb_entry(client, cb_payload))
 				dprintk(SYNX_ERR,
 					"[sess :%llu] error clearing cb h_synx 0x%x\n",
 					client->id, params->h_synx);
-			list_del_init(&synx_cb->node);
 			kfree(synx_cb);
 			match_found = true;
 			break;
@@ -2214,13 +2222,24 @@ int synx_native_release_core(struct synx_client *client,
 	if (IS_REUSABLE_FENCE(h_synx) && synx_handle) {
 		synx_obj = synx_util_obtain_object(synx_handle);
 		if (!IS_ERR_OR_NULL(synx_obj)) {
+			LIST_HEAD(to_free);
 			mutex_lock(&synx_obj->obj_lock);
 			list_for_each_entry_safe(synx_cb, synx_cb_temp,
 					&synx_obj->reg_cbs_list, node) {
 				if (synx_cb->session != (struct synx_session *)client)
 					continue;
+				list_del_init(&synx_cb->node);
+				list_add_tail(&synx_cb->node, &to_free);
+			}
+			mutex_unlock(&synx_obj->obj_lock);
+			list_for_each_entry_safe(synx_cb, synx_cb_temp,
+					&to_free, node) {
+				cancel_work_sync(&synx_cb->cb_dispatch);
 				if (synx_cb->idx > 0 && synx_cb->idx < SYNX_MAX_OBJS) {
 					cb_payload = &client->cb_table[synx_cb->idx];
+					mutex_lock(&client->event_q_lock);
+					list_del_init(&cb_payload->node);
+					mutex_unlock(&client->event_q_lock);
 					if (synx_util_clear_cb_entry(client, cb_payload))
 						dprintk(SYNX_ERR,
 							"[sess :%llu] error clearing cb for reusable h_synx 0x%x\n",
@@ -2233,7 +2252,6 @@ int synx_native_release_core(struct synx_client *client,
 				list_del_init(&synx_cb->node);
 				kfree(synx_cb);
 			}
-			mutex_unlock(&synx_obj->obj_lock);
 		}
 	}
 	/* release the reference obtained at synx creation */
