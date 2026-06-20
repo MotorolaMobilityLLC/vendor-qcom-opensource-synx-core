@@ -104,9 +104,9 @@ int synx_util_init_coredata(struct synx_coredata *synx_obj,
 		dma_fence_init(fence, ops, fence_lock, dma_context, seq);
 
 		synx_obj->fence = fence;
-		dprintk(SYNX_MEM,
-			"allocated backing fence %pK, context %llu seqno %llu\n",
-			fence, dma_context, seq);
+		dprintk(SYNX_DBG,
+			"AON %llu handle 0x%x allocated backing fence %pK, context %llu seqno %llu\n",
+			synx_qtimer_get_ticks(), *params->h_synx, fence, dma_context, seq);
 
 		entry = kzalloc(sizeof(*entry), GFP_KERNEL);
 		if (IS_ERR_OR_NULL(entry)) {
@@ -466,12 +466,15 @@ static int synx_util_cleanup_merged_fence(struct synx_coredata *synx_obj, int st
 				__fence_state(array->fences[i], false) == SYNX_STATE_ACTIVE) {
 				dma_fence_set_error(array->fences[i],
 					-SYNX_STATE_SIGNALED_CANCEL);
-
+				#if (KERNEL_VERSION(7, 0, 0) <= LINUX_VERSION_CODE)
+				dma_fence_signal(array->fences[i]);
+				#else
 				rc = dma_fence_signal(array->fences[i]);
 				if (rc)
 					dprintk(SYNX_ERR,
 						"signaling child fence %pK failed=%d\n",
 						array->fences[i], rc);
+				#endif
 			}
 		}
 	}
@@ -480,7 +483,7 @@ static int synx_util_cleanup_merged_fence(struct synx_coredata *synx_obj, int st
 
 void synx_util_object_destroy(struct synx_coredata *synx_obj)
 {
-	int rc;
+	int rc = 0;
 	int num_dma_array = 0;
 	u32 i = 0;
 	s32 sync_id;
@@ -493,6 +496,7 @@ void synx_util_object_destroy(struct synx_coredata *synx_obj)
 	struct dma_fence_array *array = NULL;
 	u32 h_child = 0;
 	struct synx_map_entry *map_entry = NULL;
+	u32 h_synx = synx_util_get_fence_entry((u64)synx_obj->fence, 1);
 
 	/* clear all the undispatched callbacks */
 	list_for_each_entry_safe(synx_cb,
@@ -515,7 +519,8 @@ void synx_util_object_destroy(struct synx_coredata *synx_obj)
 		list_del_init(&synx_cb->node);
 		queue_work(synx_impl_dev->wq_cb,
 			&synx_cb->cb_dispatch);
-		dprintk(SYNX_VERB, "dispatched callback for fence %pKn", synx_obj->fence);
+		dprintk(SYNX_DBG, "AON %llu handle 0x%x dispatched callback for fence %pK\n",
+			synx_qtimer_get_ticks(), synx_cb->h_synx, synx_obj->fence);
 	}
 
 	for (i = 0; i < synx_obj->num_bound_synxs; i++) {
@@ -609,9 +614,12 @@ void synx_util_object_destroy(struct synx_coredata *synx_obj)
 				// set fence error to cancel
 				dma_fence_set_error(synx_obj->fence,
 					-SYNX_STATE_SIGNALED_CANCEL);
-
+				#if (KERNEL_VERSION(7, 0, 0) <= LINUX_VERSION_CODE)
+				dma_fence_signal_locked(synx_obj->fence);
+				#else
 				rc = dma_fence_signal_locked(synx_obj->fence);
-			}
+				#endif
+				}
 		}
 		spin_unlock_irqrestore(synx_obj->fence->lock, flags);
 		if (rc)
@@ -622,7 +630,8 @@ void synx_util_object_destroy(struct synx_coredata *synx_obj)
 
 	dma_fence_put(synx_obj->fence);
 	kfree(synx_obj);
-	dprintk(SYNX_MEM, "released synx object %pK\n", synx_obj);
+	dprintk(SYNX_DBG, "AON %llu handle 0x%x released synx object %pK\n",
+		synx_qtimer_get_ticks(), h_synx, synx_obj);
 }
 
 int synx_util_local_map_is_empty(unsigned long *bitmap, unsigned int size)
@@ -694,7 +703,7 @@ int synx_alloc_global_handle(u32 *new_synx, u64 security_key, bool is_reusable)
 		return rc;
 
 	*new_synx = synx_encode_handle(idx, SYNX_CORE_APSS, true, is_reusable);
-	dprintk(SYNX_DBG, "allocated global handle %u (0x%x)\n",
+	dprintk(SYNX_VERB, "allocated global handle %u (0x%x)\n",
 		*new_synx, *new_synx);
 
 	rc = synx_global_init_coredata(*new_synx, security_key);
@@ -711,7 +720,7 @@ int synx_alloc_local_handle(u32 *new_synx, bool is_reusable)
 		return -SYNX_NOMEM;
 
 	*new_synx = synx_encode_handle(idx, SYNX_CORE_APSS, false, is_reusable);
-	dprintk(SYNX_DBG, "allocated local handle %u (0x%x)\n",
+	dprintk(SYNX_VERB, "allocated local handle %u (0x%x)\n",
 		*new_synx, *new_synx);
 
 	return SYNX_SUCCESS;
@@ -859,7 +868,7 @@ static u32 synx_util_remove_duplicates(struct dma_fence **arr, u32 num)
 		for (j = 0; j < wr_idx ; j++) {
 			if (arr[i] == arr[j]) {
 				/* release reference obtained for duplicate */
-				dprintk(SYNX_DBG,
+				dprintk(SYNX_VERB,
 					"releasing duplicate reference\n");
 				dma_fence_put(arr[i]);
 				break;
@@ -930,7 +939,7 @@ int synx_util_validate_merge(struct synx_client *client,
 		if (IS_ERR_OR_NULL(synx_objs[i]) ||
 			IS_ERR_OR_NULL(synx_objs[i]->fence)) {
 			dprintk(SYNX_ERR,
-				"[sess :%llu] invalid handle %d in merge list\n",
+				"[sess :%llu] invalid handle %u in merge list\n",
 				client->id, h_synxs[i]);
 			*fence_cnt = i;
 			goto error;
@@ -1130,7 +1139,7 @@ static u32 __fence_group_state(struct dma_fence *fence, bool locked)
 		}
 	}
 
-	dprintk(SYNX_DBG,
+	dprintk(SYNX_VERB,
 		"group cnt stats act:%u, sig: %u, err: %u\n",
 		actv_cnt, sig_cnt, err_cnt);
 
@@ -1356,7 +1365,7 @@ static void synx_util_cleanup_fence(
 		 */
 		g_status = synx_global_get_status(synx_obj->global_idx);
 		if (g_status > SYNX_STATE_ACTIVE) {
-			dprintk(SYNX_DBG, "signaling fence %pK with status %u\n",
+			dprintk(SYNX_VERB, "signaling fence %pK with status %u\n",
 				synx_obj->fence, g_status);
 			if (synx_util_is_merged_object(synx_obj))
 				synx_native_signal_merged_fence(synx_obj, g_status);
@@ -1455,10 +1464,14 @@ static void synx_util_destroy_handle_worker(
 	struct synx_handle_coredata *synx_data =
 		container_of(dispatch, struct synx_handle_coredata,
 		dispatch);
+	dprintk(SYNX_TRACE, "B|%d|%s AON %llu HANDLE 0x%x|\n",
+		current->pid, __func__, synx_qtimer_get_ticks(), synx_data->key);
 
 	synx_util_release_map_entry(synx_data->map_entry);
-	dprintk(SYNX_VERB, "handle %u destroyed %pK\n",
+	dprintk(SYNX_VERB, "handle 0x%x destroyed %pK\n",
 		synx_data->key, synx_data);
+	dprintk(SYNX_TRACE, "E|%d|%s AON %llu HANDLE 0x%x|\n",
+		current->pid, __func__, synx_qtimer_get_ticks(), synx_data->key);
 	kfree(synx_data);
 }
 
@@ -1467,12 +1480,17 @@ void synx_util_destroy_handle(struct kref *kref)
 	struct synx_handle_coredata *synx_data =
 		container_of(kref, struct synx_handle_coredata,
 		refcount);
+	u32 h_synx = synx_data->key;
 
+	dprintk(SYNX_TRACE, "B|%d|%s AON %llu HANDLE 0x%x|\n",
+		current->pid, __func__, synx_qtimer_get_ticks(), h_synx);
 	hash_del(&synx_data->node);
-	dprintk(SYNX_MEM, "[sess :%llu] handle %u removed %pK\n",
-		synx_data->client->id, synx_data->key, synx_data);
+	dprintk(SYNX_MEM, "[sess :%llu] handle 0x%x removed %pK\n",
+		synx_data->client->id, h_synx, synx_data);
 	INIT_WORK(&synx_data->dispatch, synx_util_destroy_handle_worker);
 	queue_work(synx_impl_dev->wq_cleanup, &synx_data->dispatch);
+	dprintk(SYNX_TRACE, "E|%d|%s AON %llu HANDLE 0x%x|\n",
+		current->pid, __func__, synx_qtimer_get_ticks(), h_synx);
 }
 
 void synx_util_release_handle(struct synx_handle_coredata *synx_data)
@@ -1577,7 +1595,7 @@ static void synx_util_user_callback(struct synx_client_cb *cb,
 	if (cb && cb->client) {
 		client = cb->client;
 		dprintk(SYNX_VERB,
-			"[sess :%llu] user cb queued for handle %d\n",
+			"[sess :%llu] user cb queued for handle %u\n",
 			client->id, h_synx);
 
 		cb->kernel_cb.status = status;
@@ -1599,7 +1617,11 @@ static void synx_util_user_callback(struct synx_client_cb *cb,
 			list_add_tail(&cb->node, &client->event_q);
 		}
 		mutex_unlock(&client->event_q_lock);
+		dprintk(SYNX_TRACE, "B|%d|wakeup_poll_thread AON %llu HANDLE 0x%x|\n",
+			current->pid, synx_qtimer_get_ticks(), h_synx);
 		wake_up_all(&client->event_wq);
+		dprintk(SYNX_TRACE, "E|%d|wakeup_poll_thread AON %llu HANDLE 0x%x|\n",
+			current->pid, synx_qtimer_get_ticks(), h_synx);
 	} else {
 		dprintk(SYNX_ERR, "invalid params\n");
 	}
@@ -1652,9 +1674,15 @@ void synx_util_callback_dispatch(struct synx_coredata *synx_obj, u32 status)
 		synx_cb->status = status;
 		if (!IS_REUSABLE_FENCE(synx_cb->h_synx))
 			list_del_init(&synx_cb->node);
+		dprintk(SYNX_DBG,
+			"AON %llu queuing callback for handle 0x%x, status %u",
+			synx_qtimer_get_ticks(), synx_cb->h_synx, status);
+		dprintk(SYNX_TRACE, "B|%d|queuing_callback AON %llu HANDLE 0x%x|\n",
+			current->pid, synx_qtimer_get_ticks(), synx_cb->h_synx);
 		queue_work(synx_impl_dev->wq_cb,
 			&synx_cb->cb_dispatch);
-		dprintk(SYNX_VERB, "dispatched callback\n");
+		dprintk(SYNX_TRACE, "E|%d|queuing_callback AON %llu HANDLE 0x%x|\n",
+			current->pid, synx_qtimer_get_ticks(), synx_cb->h_synx);
 	}
 }
 
@@ -1666,7 +1694,7 @@ void synx_util_cb_dispatch(struct work_struct *cb_dispatch)
 	struct synx_client_cb *cb;
 	struct synx_kernel_payload payload;
 	struct synx_callback_response cb_response = {0};
-	u32 status;
+	u32 status, h_synx;
 	u64 client_data = SYNX_NO_CLIENT_DATA;
 #if defined(CONFIG_EXTENSIBLE_GLCOREDATA)
 	struct synx_map_entry *map_entry = ERR_PTR(-SYNX_NOENT);
@@ -1717,9 +1745,10 @@ void synx_util_cb_dispatch(struct work_struct *cb_dispatch)
 				client->id);
 	}
 
+	h_synx = payload.h_synx;
 	dprintk(SYNX_DBG,
-		"callback dispatched for handle %u, status %u, data %pK\n",
-		payload.h_synx, payload.status, payload.data);
+		"AON %llu callback dispatched for handle 0x%x, status %u, data %pK\n",
+		synx_qtimer_get_ticks(), h_synx, payload.status, payload.data);
 
 	/* dispatch kernel callback */
 	if (payload.cb_func_v2) {
@@ -1746,9 +1775,18 @@ void synx_util_cb_dispatch(struct work_struct *cb_dispatch)
 		}
 #endif
 		cb_response.client_data = client_data;
+		dprintk(SYNX_TRACE, "B|%d|dispatching_callback_v2 AON %llu HANDLE 0x%x|\n",
+			current->pid, synx_qtimer_get_ticks(), h_synx);
 		payload.cb_func_v2(&cb_response);
-	} else if (payload.cb_func)
+		dprintk(SYNX_TRACE, "E|%d|dispatching_callback_v2 AON %llu HANDLE 0x%x|\n",
+			current->pid, synx_qtimer_get_ticks(), h_synx);
+	} else if (payload.cb_func) {
+		dprintk(SYNX_TRACE, "B|%d|dispatching_callback AON %llu HANDLE 0x%x|\n",
+			current->pid, synx_qtimer_get_ticks(), h_synx);
 		payload.cb_func(payload.h_synx, payload.status, payload.data);
+		dprintk(SYNX_TRACE, "E|%d|dispatching_callback AON %llu HANDLE 0x%x|\n",
+			current->pid, synx_qtimer_get_ticks(), h_synx);
+	}
 fail:
 	synx_put_client(client);
 free:

@@ -32,6 +32,24 @@ int synx_debug = SYNX_ERR | SYNX_WARN |
 	SYNX_INFO;
 EXPORT_SYMBOL(synx_debug);
 
+u64 synx_qtimer_get_ticks(void)
+{
+#if defined(__aarch64__)
+	unsigned long long val = 0;
+
+	asm volatile("mrs %0, cntvct_el0" : "=r" (val));
+	return val;
+
+#else
+	u64 val;
+	unsigned long lsb = 0, msb = 0;
+
+	asm volatile("mrrc p15, 1, %[lsb], %[msb], c14" : [lsb] "=r" (lsb), [msb] "=r" (msb));
+	val = ((u64)msb << 32) | lsb;
+	return val;
+#endif
+}
+
 void populate_bound_rows(
 	struct synx_coredata *row, char *cur, char *end)
 {
