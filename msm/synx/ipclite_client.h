@@ -225,7 +225,7 @@ bool get_ipclite_feature(enum ipclite_feature_mask feature_mask);
  * ipclite_global_spin_lock_timeout() - Does atomic lock acquire based on index.
  *
  * @idx  : Index for which atomic lock has to be acquired
- * @to : timeout value for acquiring the lock.
+ * @to : timeout value for acquiring the lock in ms.
  * @flags : flags to be passed for irq save.
  *
  * @return Zero on successful acquire, negative on failure.

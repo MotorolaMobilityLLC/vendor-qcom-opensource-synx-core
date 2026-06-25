@@ -52,7 +52,8 @@ static int synx_gmem_lock(u32 idx, unsigned long *flags, enum synx_gmem_lock_cal
 {
 	int rc;
 	if (get_ipclite_feature(IPCLITE_GLOBAL_LOCK)) {
-		rc = ipclite_global_spin_lock_timeout((idx & 0xFF), SYNX_HWSPIN_TIMEOUT, flags);
+		rc = ipclite_global_spin_lock_timeout((idx & 0xFF),
+					SYNX_GLOBAL_SPINLOCK_TIMEOUT, flags);
 	} else {
 		if (!synx_hwlock) {
 			dprintk(SYNX_ERR, "hwspinlock request failed\n");

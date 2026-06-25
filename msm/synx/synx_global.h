@@ -32,6 +32,7 @@
 
 /* spin lock timeout (ms) */
 #define SYNX_HWSPIN_TIMEOUT            500
+#define SYNX_GLOBAL_SPINLOCK_TIMEOUT   200
 #define SYNX_HWSPIN_ID                 10
 
 /**

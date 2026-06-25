@@ -278,14 +278,13 @@ int ipclite_global_spin_unlock(uint32_t idx, unsigned long *flags)
 	owner = atomic_cmpxchg((ipclite_atomic_uint32_t *)
 			&ipclite->gl_lock_table->global_lock[idx], (IPCMEM_APPS+1), 0);
 
+	local_irq_restore(*flags);
+	preempt_enable();
+
 	if (owner != (IPCMEM_APPS+1)) {
 		IPCLITE_LOG(ERR, "ipclite atomic lock release failed,owner=%d", owner-1);
 		return -EINVAL;
 	}
-
-	local_irq_restore(*flags);
-	preempt_enable();
-
 	return 0;
 }
 EXPORT_SYMBOL(ipclite_global_spin_unlock);
