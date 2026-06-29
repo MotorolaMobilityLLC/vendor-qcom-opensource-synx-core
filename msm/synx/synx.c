@@ -3624,8 +3624,8 @@ struct synx_session *synx_internal_initialize(
 	spin_unlock_bh(&synx_impl_dev->native->metadata_map_lock);
 
 	if (__ratelimit(&synx_ratelimit_state))
-		dprintk(SYNX_DBG, "AON %llu [sess :%llu] session created %s\n",
-			synx_qtimer_get_ticks(), client->id, params->name);
+		dprintk(SYNX_DBG, "AON %llu [sess :%llu] session created %s, addr %pK\n",
+			synx_qtimer_get_ticks(), client->id, params->name, client);
 	dprintk(SYNX_TRACE, "E|%d|%s AON %llu session %llu|\n",
 		current->pid, __func__, synx_qtimer_get_ticks(), client->id);
 	return (struct synx_session *)client;
@@ -3754,7 +3754,9 @@ int synx_ipc_callback(u32 client_id,
 
 	signal_cb = kzalloc(sizeof(*signal_cb), GFP_ATOMIC);
 	if (IS_ERR_OR_NULL(signal_cb)) {
-		dprintk(SYNX_ERR, "signal_cb allocation failed\n");
+		dprintk(SYNX_ERR,
+			"signal_cb allocation failed for h_synx 0x%x, status %u, client_id %u\n",
+			handle, status, client_id);
 		dprintk(SYNX_TRACE, "E|%d|%s AON %llu h_synx 0x%x|\n",
 			current->pid, __func__, synx_qtimer_get_ticks(), handle);
 		return -SYNX_NOMEM;
@@ -4299,4 +4301,4 @@ module_init(synx_init);
 module_exit(synx_exit);
 
 MODULE_DESCRIPTION("Global Synx Driver");
-MODULE_LICENSE("GPL v2");
+MODULE_LICENSE("GPL");
