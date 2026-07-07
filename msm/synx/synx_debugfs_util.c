@@ -135,7 +135,7 @@ static void synx_debugfs_util_print_map_column_values(char **cur,
 		SYNX_CONSOLE_LOG(*cur, *end, "\t\t%s", synx_debugfs_util_get_state_name
 		(synx_util_get_object_status(entry->synx_obj)));
 	if (synx_columns & ID_COLUMN)
-		SYNX_CONSOLE_LOG(*cur, *end, "\t\t  %x", entry->key);
+		SYNX_CONSOLE_LOG(*cur, *end, "\t\t  0x%x", entry->key);
 	if (synx_columns & REF_CNT_COLUMN)
 		SYNX_CONSOLE_LOG(*cur, *end, "\t  %d", kref_read(&entry->refcount));
 	if (synx_columns & BOUND_COLUMN)
@@ -168,7 +168,7 @@ void synx_debugfs_util_print_hash_table(char **cur,
 	if (synx_columns & STATUS_COLUMN)
 		SYNX_CONSOLE_LOG(*cur, *end, "|  STATUS  |");
 	if (synx_columns & ID_COLUMN)
-		SYNX_CONSOLE_LOG(*cur, *end, "|  HANDLE  |");
+		SYNX_CONSOLE_LOG(*cur, *end, "|  h_synx  |");
 	if (synx_columns & REF_CNT_COLUMN)
 		SYNX_CONSOLE_LOG(*cur, *end, "|  REF CNT |");
 	if (synx_columns & BOUND_COLUMN)
@@ -211,7 +211,7 @@ void synx_debugfs_util_print_dma_fence(char **cur,
 	if (synx_columns & STATUS_COLUMN)
 		SYNX_CONSOLE_LOG(*cur, *end, "|   STATUS   |");
 	if (synx_columns & ID_COLUMN)
-		SYNX_CONSOLE_LOG(*cur, *end, "|         HANDLE          |");
+		SYNX_CONSOLE_LOG(*cur, *end, "|         h_synx          |");
 	if (synx_columns & REF_CNT_COLUMN)
 		SYNX_CONSOLE_LOG(*cur, *end, "|    REF CNT   |");
 	SYNX_CONSOLE_LOG(*cur, *end, "\n");
@@ -230,8 +230,10 @@ void synx_debugfs_util_print_dma_fence(char **cur,
 				synx_debugfs_util_get_state_name
 				(__fence_state(fence_entry, false)));
 			if (synx_columns & ID_COLUMN) {
-				SYNX_CONSOLE_LOG(*cur, *end, "\t\t%d", curr->g_handle);
-				SYNX_CONSOLE_LOG(*cur, *end, "\t%d", curr->l_handle);
+				SYNX_CONSOLE_LOG(*cur, *end,
+					"\t\tglobal_h_synx: 0x%x", curr->g_handle);
+				SYNX_CONSOLE_LOG(*cur, *end,
+					"\tlocal_h_synx: 0x%x", curr->l_handle);
 			}
 			if (synx_columns & REF_CNT_COLUMN)
 				SYNX_CONSOLE_LOG(*cur, *end, "\t\t%d",
@@ -261,8 +263,8 @@ void synx_debugfs_util_print_csl_fence(char **cur,
 		SYNX_CONSOLE_LOG(*cur, *end, "|           CSL FENCE        |");
 	if (synx_columns & STATUS_COLUMN)
 		SYNX_CONSOLE_LOG(*cur, *end, "|   STATUS   |");
-	if (synx_columns & ID_COLUMN)
-		SYNX_CONSOLE_LOG(*cur, *end, "|    HANDLE   |");
+		if (synx_columns & ID_COLUMN)
+			SYNX_CONSOLE_LOG(*cur, *end, "|    h_synx   |");
 	if (synx_columns & REF_CNT_COLUMN)
 		SYNX_CONSOLE_LOG(*cur, *end, "|    REF CNT   |");
 	SYNX_CONSOLE_LOG(*cur, *end, "\n");
@@ -287,8 +289,8 @@ void synx_debugfs_util_print_csl_fence(char **cur,
 					synx_util_release_map_entry(map_entry);
 				}
 			} //TODO : Update status field of CSL Fence with updated structure
-			if (synx_columns & ID_COLUMN)
-				SYNX_CONSOLE_LOG(*cur, *end, "\t\t%d", curr->data[0]);
+		if (synx_columns & ID_COLUMN)
+			SYNX_CONSOLE_LOG(*cur, *end, "\t\t0x%x", curr->data[0]);
 			if (synx_columns & REF_CNT_COLUMN)
 				SYNX_CONSOLE_LOG(*cur, *end, "\t%d", kref_read(&curr->refcount));
 			SYNX_CONSOLE_LOG(*cur, *end, "\n\t-------------------------------------");
@@ -314,7 +316,7 @@ void synx_debugfs_util_print_global_shared_memory(char **cur,
 	if (synx_columns & STATUS_COLUMN)
 		SYNX_CONSOLE_LOG(*cur, *end, "|  STATUS  |");
 	if (synx_columns & ID_COLUMN)
-		SYNX_CONSOLE_LOG(*cur, *end, "|  HANDLE   |");
+		SYNX_CONSOLE_LOG(*cur, *end, "|  h_synx   |");
 	if (synx_columns & REF_CNT_COLUMN)
 		SYNX_CONSOLE_LOG(*cur, *end, "|  REF CNT |");
 	if (synx_columns & NUM_CHILD_COLUMN)
@@ -332,12 +334,12 @@ void synx_debugfs_util_print_global_shared_memory(char **cur,
 			!synx_fetch_global_shared_memory_handle_details(handle, &synx_global_entry) ||
 			!synx_debugfs_util_is_valid_global_shared_memory_entry(&synx_global_entry, handle))
 			continue;
-		SYNX_CONSOLE_LOG(*cur, *end, "\t  %llu", handle & SYNX_OBJ_HANDLE_MASK);
+		SYNX_CONSOLE_LOG(*cur, *end, "\t  0x%llx", handle & SYNX_OBJ_HANDLE_MASK);
 		if (synx_columns & STATUS_COLUMN)
 			SYNX_CONSOLE_LOG(*cur, *end, "\t %s",
 			synx_debugfs_util_get_state_name(synx_global_entry.status));
 		if (synx_columns & ID_COLUMN)
-			SYNX_CONSOLE_LOG(*cur, *end, "\t\t%x", synx_global_entry.handle);
+			SYNX_CONSOLE_LOG(*cur, *end, "\t\t0x%x", synx_global_entry.handle);
 		if (synx_columns & REF_CNT_COLUMN)
 			SYNX_CONSOLE_LOG(*cur, *end, "\t\t%d", synx_global_entry.refcount);
 		if (synx_columns & NUM_CHILD_COLUMN)
@@ -375,7 +377,7 @@ void synx_debugfs_util_print_client_table(char **cur,
 	if (synx_columns & REF_CNT_COLUMN)
 		SYNX_CONSOLE_LOG(*cur, *end, "|CLIENT REF COUNT|");
 	if (synx_columns & ID_COLUMN)
-		SYNX_CONSOLE_LOG(*cur, *end, "| HANDLE ID |");
+		SYNX_CONSOLE_LOG(*cur, *end, "| h_synx ID |");
 	if (synx_columns & REF_CNT_COLUMN)
 		SYNX_CONSOLE_LOG(*cur, *end, "|REF COUNT|");
 	if (synx_columns & REL_CNT_COLUMN)
@@ -403,7 +405,7 @@ void synx_debugfs_util_print_client_table(char **cur,
 					SYNX_CONSOLE_LOG(*cur, *end, "\t\t%d",
 					kref_read(&curr->refcount));
 				if (synx_columns & ID_COLUMN)
-					SYNX_CONSOLE_LOG(*cur, *end, "\t%d", curr2->key);
+					SYNX_CONSOLE_LOG(*cur, *end, "\t0x%x", curr2->key);
 				if (synx_columns & REF_CNT_COLUMN)
 					SYNX_CONSOLE_LOG(*cur, *end, "\t\t%d",
 					kref_read(&curr2->refcount));
