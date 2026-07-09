@@ -41,6 +41,13 @@ char *synx_debugfs_util_get_state_name(u32 status)
 	return state;
 }
 
+static inline int synx_dbg_refcount(struct kref *ref)
+{
+	unsigned int val = kref_read(ref);
+
+	return val > 0 ? (int)(val - 1) : 0;
+}
+
 static inline bool synx_debugfs_util_is_valid_handle(u32 h_synx)
 {
 	u32 core_id, max_synx_handle_ID;
@@ -137,7 +144,7 @@ static void synx_debugfs_util_print_map_column_values(char **cur,
 	if (synx_columns & ID_COLUMN)
 		SYNX_CONSOLE_LOG(*cur, *end, "\t\t  0x%x", entry->key);
 	if (synx_columns & REF_CNT_COLUMN)
-		SYNX_CONSOLE_LOG(*cur, *end, "\t  %d", kref_read(&entry->refcount));
+		SYNX_CONSOLE_LOG(*cur, *end, "\t  %d", synx_dbg_refcount(&entry->refcount));
 	if (synx_columns & BOUND_COLUMN)
 		SYNX_CONSOLE_LOG(*cur, *end, "\t  %d", entry->synx_obj->num_bound_synxs);
 	if (synx_columns & GLOBAL_IDX_COLUMN)
@@ -237,7 +244,7 @@ void synx_debugfs_util_print_dma_fence(char **cur,
 			}
 			if (synx_columns & REF_CNT_COLUMN)
 				SYNX_CONSOLE_LOG(*cur, *end, "\t\t%d",
-				kref_read(&(fence_entry)->refcount));
+				synx_dbg_refcount(&(fence_entry)->refcount));
 			SYNX_CONSOLE_LOG(*cur, *end,
 				"\n\t-------------------------------------");
 			SYNX_CONSOLE_LOG(*cur, *end,
@@ -281,18 +288,19 @@ void synx_debugfs_util_print_csl_fence(char **cur,
 				SYNX_CONSOLE_LOG(*cur, *end, "%llu", curr->key);
 			if (synx_columns & STATUS_COLUMN) {
 				map_entry = synx_util_get_map_entry(curr->data[0]);
-				if (!IS_ERR_OR_NULL(map_entry) &&
-					!IS_ERR_OR_NULL(map_entry->synx_obj)) {
-					SYNX_CONSOLE_LOG(*cur, *end, "\t%s",
-					synx_debugfs_util_get_state_name
-					(synx_util_get_object_status(map_entry->synx_obj)));
+				if (!IS_ERR_OR_NULL(map_entry)) {
+					if (!IS_ERR_OR_NULL(map_entry->synx_obj))
+						SYNX_CONSOLE_LOG(*cur, *end, "\t%s",
+						synx_debugfs_util_get_state_name
+						(synx_util_get_object_status(map_entry->synx_obj)));
 					synx_util_release_map_entry(map_entry);
 				}
 			} //TODO : Update status field of CSL Fence with updated structure
 		if (synx_columns & ID_COLUMN)
 			SYNX_CONSOLE_LOG(*cur, *end, "\t\t0x%x", curr->data[0]);
-			if (synx_columns & REF_CNT_COLUMN)
-				SYNX_CONSOLE_LOG(*cur, *end, "\t%d", kref_read(&curr->refcount));
+		if (synx_columns & REF_CNT_COLUMN)
+			SYNX_CONSOLE_LOG(*cur, *end, "\t%d",
+				synx_dbg_refcount(&curr->refcount));
 			SYNX_CONSOLE_LOG(*cur, *end, "\n\t-------------------------------------");
 			SYNX_CONSOLE_LOG(*cur, *end, "-----------------------------------------");
 			SYNX_CONSOLE_LOG(*cur, *end, "-----------\n");
@@ -403,12 +411,12 @@ void synx_debugfs_util_print_client_table(char **cur,
 					SYNX_CONSOLE_LOG(*cur, *end, "\t%llu", curr->id);
 				if (synx_columns & REF_CNT_COLUMN)
 					SYNX_CONSOLE_LOG(*cur, *end, "\t\t%d",
-					kref_read(&curr->refcount));
+					synx_dbg_refcount(&curr->refcount));
 				if (synx_columns & ID_COLUMN)
 					SYNX_CONSOLE_LOG(*cur, *end, "\t0x%x", curr2->key);
 				if (synx_columns & REF_CNT_COLUMN)
 					SYNX_CONSOLE_LOG(*cur, *end, "\t\t%d",
-					kref_read(&curr2->refcount));
+					synx_dbg_refcount(&curr2->refcount));
 				if (synx_columns & REL_CNT_COLUMN)
 					SYNX_CONSOLE_LOG(*cur, *end, "\t\t%d", curr2->rel_count);
 				SYNX_CONSOLE_LOG(*cur, *end,
