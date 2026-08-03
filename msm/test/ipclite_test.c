@@ -635,7 +635,7 @@ static int alloc_index(int *bitmap_base, bool with_lock)
 	return index;
 }
 
-int clear_index(int *bitmap_base, uint32_t index, bool with_lock)
+static int clear_index(int *bitmap_base, uint32_t index, bool with_lock)
 {
 	uint32_t addr_idx = index/32, ii = index % 32;
 	unsigned long flags;
