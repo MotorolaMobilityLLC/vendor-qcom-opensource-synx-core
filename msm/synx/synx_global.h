@@ -67,6 +67,7 @@ enum synx_gmem_lock_caller {
 	SYNX_GMEM_CALLER_RECOVER_INTEROP             = 25,
 	SYNX_GMEM_CALLER_TEST_STATUS_UPDATE_COREDATA = 26,
 	SYNX_GMEM_CALLER_RECOVER_INDEX               = 27,
+	SYNX_GMEM_CALLER_SET_SECURITY_KEY            = 28,
 };
 
 /* internal signal states */
@@ -200,6 +201,18 @@ int synx_global_memory_is_empty(void);
  * @return SYNX_SUCCESS on success. Negative error on failure.
  */
 int synx_global_alloc_index(u32 *idx);
+
+/**
+ * synx_global_set_security_key - Set existing security key if not present
+ *
+ * @param h_synx : Synx global handle
+ * @param security_key : 64 bit security key passed by clients
+ *
+ * @return SYNX_SUCCESS on success. Negative error on failure.
+ */
+#if IS_ENABLED(CONFIG_EXTENSIBLE_GLCOREDATA)
+int synx_global_set_security_key(u32 h_synx, u64 security_key);
+#endif
 
 /**
  * synx_global_init_coredata - Allocate new global entry

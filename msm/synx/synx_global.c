@@ -380,6 +380,53 @@ int synx_global_alloc_index(u32 *idx)
 	return rc;
 }
 
+#if IS_ENABLED(CONFIG_EXTENSIBLE_GLCOREDATA)
+int synx_global_set_security_key(u32 h_synx, u64 security_key)
+{
+	int rc = SYNX_SUCCESS;
+	unsigned long flags;
+	struct synx_global_coredata *synx_g_obj;
+	u32 idx = h_synx & SYNX_HANDLE_INDEX_MASK;
+
+	if (!synx_gmem.table) {
+		dprintk(SYNX_ERR, "synx_gmem is NULL\n");
+		return -SYNX_NOMEM;
+	}
+
+	if (!synx_is_valid_idx(idx)) {
+		dprintk(SYNX_ERR, "invalid idx:%u\n", idx);
+		return -SYNX_INVALID;
+	}
+
+	rc = synx_gmem_lock(idx, &flags, SYNX_GMEM_CALLER_SET_SECURITY_KEY);
+	if (rc) {
+		dprintk(SYNX_ERR, "Failed to lock entry %u\n", idx);
+		return rc;
+	}
+	synx_g_obj = synx_fetch_global_coredata_object(idx);
+	if (synx_g_obj->refcount == 0 || synx_g_obj->handle == 0) {
+		dprintk(SYNX_ERR,
+				"Invalid handle idx %u,\n"
+				"synx_g_obj->refcount %u,\n"
+				"synx_g_obj->h_synx 0x%x,\n",
+				idx,
+				synx_g_obj->refcount,
+				synx_g_obj->handle);
+		synx_gmem_unlock(idx, &flags);
+		return -SYNX_INVALID;
+	}
+	if (synx_g_obj->security_key == SYNX_NO_SECURITY_KEY) {
+		synx_g_obj->security_key = security_key;
+	} else {
+		dprintk(SYNX_ERR, "Key already exists for h_synx 0x%x\n", synx_g_obj->handle);
+		rc = -SYNX_INVALID;
+	}
+	synx_gmem_unlock(idx, &flags);
+
+	return rc;
+}
+#endif
+
 int synx_global_init_coredata(u32 h_synx, u64 security_key)
 {
 	int rc;
