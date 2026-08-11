@@ -2909,6 +2909,42 @@ static struct synx_map_entry *synx_handle_conversion(
 	return map_entry;
 }
 
+#if defined(CONFIG_EXTENSIBLE_GLCOREDATA)
+static int synx_handle_security_key_logic(
+	struct synx_import_indv_params_v2 *params_v2,
+	struct synx_coredata *synx_obj,
+	uint64_t security_key, u32 h_synx)
+{
+	int rc = SYNX_SUCCESS;
+
+	if (IS_ERR_OR_NULL(params_v2))
+		return rc;
+
+	if (IS_ERR_OR_NULL(synx_obj) || !h_synx) {
+		dprintk(SYNX_ERR, "synx_obj or h_synx is invalid\n");
+		return -SYNX_INVALID;
+	}
+	mutex_lock(&synx_obj->obj_lock);
+	if (synx_obj->security_key == SYNX_NO_SECURITY_KEY && security_key) {
+		if (synx_util_is_global_handle(h_synx)) {
+			rc = synx_global_set_security_key(h_synx, security_key);
+			if (rc != SYNX_SUCCESS) {
+				dprintk(SYNX_ERR,
+					"Key was 0, unable to update in global table: %d\n", rc);
+				mutex_unlock(&synx_obj->obj_lock);
+				return rc;
+			}
+		}
+		synx_obj->security_key = security_key;
+	} else {
+		params_v2->security_key_lo = (synx_obj->security_key & 0xFFFFFFFF);
+		params_v2->security_key_hi = (synx_obj->security_key >> 32);
+	}
+	mutex_unlock(&synx_obj->obj_lock);
+	return rc;
+}
+#endif
+
 static int synx_native_import_handle(struct synx_client *client,
 	void *imp_params, enum synx_import_type type)
 {
@@ -3189,6 +3225,7 @@ static int synx_native_import_fence(struct synx_client *client,
 	struct synx_create_params c_params = {0};
 	struct synx_import_indv_params *params = NULL;
 	struct synx_import_indv_params_v2 *params_v2 = NULL;
+	struct synx_coredata *synx_obj;
 
 	if (IS_ERR_OR_NULL(client) || IS_ERR_OR_NULL(imp_params)) {
 		dprintk(SYNX_ERR, "invalid arguments\n");
@@ -3329,19 +3366,21 @@ retry:
 		spin_unlock_bh(&client->handle_map_lock);
 
 		if (synx_data) {
+			synx_obj = synx_data->synx_obj;
+			if (IS_ERR_OR_NULL(synx_obj)) {
+				dprintk(SYNX_ERR, "synx_obj is ERR or NULL\n");
+				synx_native_release_core(client, *params->new_h_synx);
+				return -SYNX_INVALID;
+			}
 			dprintk(SYNX_VERB, "mapped fence %pK to h_synx 0x%x\n",
 				params->fence, *params->new_h_synx);
 			#if defined(CONFIG_EXTENSIBLE_GLCOREDATA)
-			if (params_v2 && synx_data->synx_obj &&
-					synx_data->synx_obj->security_key) {
-				/**
-				 * since a client who could access Synx driver is
-				 * trustworthy, return the existing security_key
-				 */
-				params_v2->security_key_lo =
-					synx_data->synx_obj->security_key & 0xFFFFFFFF;
-				params_v2->security_key_hi =
-					synx_data->synx_obj->security_key >> 32;
+			rc = synx_handle_security_key_logic(params_v2, synx_obj,
+					security_key, *params->new_h_synx);
+			if (rc != SYNX_SUCCESS) {
+				dprintk(SYNX_ERR, "Failure in security key logic: %d\n", rc);
+				synx_native_release_core(client, *params->new_h_synx);
+				return rc;
 			}
 			#endif
 			return SYNX_SUCCESS;
@@ -3361,22 +3400,31 @@ retry:
 			goto retry;
 		}
 
+		synx_obj = map_entry->synx_obj;
+		if (IS_ERR_OR_NULL(synx_obj)) {
+			dprintk(SYNX_ERR, "synx_obj is ERR or NULL\n");
+			synx_util_release_map_entry(map_entry);
+			return -SYNX_INVALID;
+		}
 		#if defined(CONFIG_EXTENSIBLE_GLCOREDATA)
-		if (params_v2 && map_entry->synx_obj &&
-				map_entry->synx_obj->security_key) {
-			/**
-			 * since a client who could access Synx driver is
-			 * trustworthy, return the existing security_key
-			 */
-			params_v2->security_key_lo =
-				map_entry->synx_obj->security_key & 0xFFFFFFFF;
-			params_v2->security_key_hi =
-				map_entry->synx_obj->security_key >> 32;
+		rc = synx_handle_security_key_logic(params_v2, synx_obj,
+				security_key, *params->new_h_synx);
+		if (rc != SYNX_SUCCESS) {
+			dprintk(SYNX_ERR, "Failure in security key logic: %d\n", rc);
+			synx_util_release_map_entry(map_entry);
+			return rc;
 		}
 		#endif
 		rc = synx_util_init_handle(client, map_entry->synx_obj,
 			params->new_h_synx, map_entry,
 			(client->session.type != SYNX_CLIENT_GFX_CTX0));
+		if (rc != SYNX_SUCCESS) {
+			dprintk(SYNX_ERR,
+				"[sess :%llu] init of imported handle %u failed=%d\n",
+				client->id, *params->new_h_synx, rc);
+			synx_util_release_map_entry(map_entry);
+			return rc;
+		}
 
 		dprintk(SYNX_VERB, "mapped fence %pK to existing h_synx 0x%x\n",
 			params->fence, *params->new_h_synx);
