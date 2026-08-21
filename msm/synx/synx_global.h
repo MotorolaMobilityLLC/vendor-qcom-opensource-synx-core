@@ -32,7 +32,44 @@
 
 /* spin lock timeout (ms) */
 #define SYNX_HWSPIN_TIMEOUT            500
+#define SYNX_GLOBAL_SPINLOCK_TIMEOUT   200
 #define SYNX_HWSPIN_ID                 10
+
+/**
+ * enum synx_gmem_lock_caller - Identifies which function acquired the gmem lock.
+ * Used in lock_info[] for debug purposes.
+ */
+enum synx_gmem_lock_caller {
+	SYNX_GMEM_CALLER_NONE                        = 0,
+	SYNX_GMEM_CALLER_FETCH_HANDLE_DETAILS        = 1,
+	SYNX_GMEM_CALLER_DUMP_BITMAP                 = 2,
+	SYNX_GMEM_CALLER_DUMP_TABLE                  = 3,
+	SYNX_GMEM_CALLER_INIT_COREDATA               = 4,
+	SYNX_GMEM_CALLER_GET_WAITING_CORES           = 5,
+	SYNX_GMEM_CALLER_SET_WAITING_CORE            = 6,
+	SYNX_GMEM_CALLER_GET_SUBSCRIBED_CORES        = 7,
+	SYNX_GMEM_CALLER_FETCH_HANDLE                = 8,
+	SYNX_GMEM_CALLER_SET_SUBSCRIBED_CORE         = 9,
+	SYNX_GMEM_CALLER_CLEAR_SUBSCRIBED_CORE       = 10,
+	SYNX_GMEM_CALLER_GET_PARENTS_NUM             = 11,
+	SYNX_GMEM_CALLER_GET_PARENTS                 = 12,
+	SYNX_GMEM_CALLER_GET_STATUS                  = 13,
+	SYNX_GMEM_CALLER_GET_STATUS_CHECK_WAITER     = 14,
+	SYNX_GMEM_CALLER_TEST_STATUS_SET_WAIT        = 15,
+	SYNX_GMEM_CALLER_TEST_STATUS_SET_PARENT_WAIT = 16,
+	SYNX_GMEM_CALLER_UPDATE_STATUS_CORE          = 17,
+	SYNX_GMEM_CALLER_UPDATE_STATUS               = 18,
+	SYNX_GMEM_CALLER_GET_REF                     = 19,
+	SYNX_GMEM_CALLER_PUT_REF                     = 20,
+	SYNX_GMEM_CALLER_MERGE_PARENT_INIT           = 21,
+	SYNX_GMEM_CALLER_MERGE_CHILD                 = 22,
+	SYNX_GMEM_CALLER_MERGE_PARENT_FINALIZE       = 23,
+	SYNX_GMEM_CALLER_MERGE_FAIL_CLEANUP          = 24,
+	SYNX_GMEM_CALLER_RECOVER_INTEROP             = 25,
+	SYNX_GMEM_CALLER_TEST_STATUS_UPDATE_COREDATA = 26,
+	SYNX_GMEM_CALLER_RECOVER_INDEX               = 27,
+	SYNX_GMEM_CALLER_SET_SECURITY_KEY            = 28,
+};
 
 /* internal signal states */
 #define SYNX_STATE_INVALID             0
@@ -165,6 +202,18 @@ int synx_global_memory_is_empty(void);
  * @return SYNX_SUCCESS on success. Negative error on failure.
  */
 int synx_global_alloc_index(u32 *idx);
+
+/**
+ * synx_global_set_security_key - Set existing security key if not present
+ *
+ * @param h_synx : Synx global handle
+ * @param security_key : 64 bit security key passed by clients
+ *
+ * @return SYNX_SUCCESS on success. Negative error on failure.
+ */
+#if IS_ENABLED(CONFIG_EXTENSIBLE_GLCOREDATA)
+int synx_global_set_security_key(u32 h_synx, u64 security_key);
+#endif
 
 /**
  * synx_global_init_coredata - Allocate new global entry

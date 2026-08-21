@@ -606,18 +606,28 @@ static uint32_t bitops_util_find_first_zero(uint32_t *bmap_addr, uint32_t size)
 	return size;
 }
 
-static int alloc_index(int *bitmap_base)
+static int alloc_index(int *bitmap_base, bool with_lock)
 {
-	uint32_t prev = 0, index = 0;
+	uint32_t prev = 0, index = 0, ret = 0;
+	unsigned long flags;
 
 	do {
 		index = bitops_util_find_first_zero((unsigned int *) bitmap_base,
 							NUM_HANDLES);
-		if (index > NUM_HANDLES) {
+		if (index >= NUM_HANDLES) {
 			pr_err("No Memory Error. Exiting\n");
 			break;
 		}
-		prev = ipclite_global_test_and_set_bit(index % 32,
+		if (with_lock) {
+			ret = ipclite_global_spin_lock_timeout(index/32, IPCLITE_TEST_GL_TIMEOUT,
+					&flags);
+			if (ret)
+				continue;
+			prev = *(bitmap_base + index/32);
+			*(bitmap_base + index/32) |= (1UL << (index%32));
+			ipclite_global_spin_unlock(index/32, &flags);
+		} else
+			prev = ipclite_global_test_and_set_bit(index % 32,
 					(ipclite_atomic_uint32_t *)(bitmap_base + index/32));
 		if ((prev & (1UL << (index % 32))) == 0)
 			break;
@@ -625,29 +635,53 @@ static int alloc_index(int *bitmap_base)
 	return index;
 }
 
-static void clear_index(int *bitmap_base, uint32_t index)
+static int clear_index(int *bitmap_base, uint32_t index, bool with_lock)
 {
 	uint32_t addr_idx = index/32, ii = index % 32;
+	unsigned long flags;
+	int retry_count = 5, ret = 0;
 
 	if (bitmap_base == NULL) {
 		pr_err("Invalid pointer passed\n");
-		return;
+		return -IPCLITE_TEST_FAIL;
 	}
-	ipclite_global_test_and_clear_bit(ii, (ipclite_atomic_uint32_t *)(bitmap_base + addr_idx));
+	if (with_lock) {
+		while (retry_count--) {
+			ret = ipclite_global_spin_lock_timeout(index/32, IPCLITE_TEST_GL_TIMEOUT,
+					&flags);
+			if (!ret)
+				break;
+		}
+		if (ret) {
+			pr_err("Global Lock acquire failed for index %d", index/32);
+			return -IPCLITE_TEST_FAIL;
+		}
+		*(bitmap_base + addr_idx) &= ~(1UL << ii);
+		ipclite_global_spin_unlock(index/32, &flags);
+	} else
+		ipclite_global_test_and_clear_bit(ii, (ipclite_atomic_uint32_t *)
+					(bitmap_base + addr_idx));
+	return 0;
 }
 
-static int global_atomics_test_set_clear(void)
+static int global_atomics_test_set_clear(bool with_lock)
 {
 	int index = 0, ret = 0, threads_started, hosts_created;
 	bool fail = false;
 	struct handle_t *handle_ptr;
 	uint64_t macro;
 	int *handle_data = kcalloc(512, sizeof(int), GFP_KERNEL);
+	int num_allocated = 0, test_case_selected = GLOBAL_ATOMIC;
 
 	if (!handle_data)
 		return -ENOMEM;
-	macro = get_test_macro(GLOBAL_ATOMIC, 0,
-					GLOBAL_ATOMICS_SET_CLR, IPCLITE_TEST_CREATE, 0);
+
+	if (with_lock)
+		test_case_selected = GLOBAL_LOCK;
+
+	macro = get_test_macro(test_case_selected, 0,
+				GLOBAL_ATOMICS_SET_CLR, IPCLITE_TEST_CREATE, 0);
+
 	for (hosts_created = 0; hosts_created < IPCMEM_NUM_HOSTS; ++hosts_created) {
 		if (hosts_created == IPCMEM_APPS || !is_selected_sender(hosts_created))
 			continue;
@@ -658,12 +692,12 @@ static int global_atomics_test_set_clear(void)
 		}
 	}
 	handle_ptr = global_memory.virt_base;
-	pr_info("Starting global atomics Test 4.\n");
+	pr_info("Starting %s Test\n", with_lock ? "Global Lock" : "Global Atomics");
 	pr_debug("Starting allocation of index\n");
 	pr_debug("The total number of handles is %d\n", NUM_HANDLES);
 	pr_debug("Global Base : %p\n", handle_ptr);
-	macro = get_test_macro(GLOBAL_ATOMIC, 0, GLOBAL_ATOMICS_SET_CLR,
-						IPCLITE_TEST_START, 0);
+	macro = get_test_macro(test_case_selected, 0, GLOBAL_ATOMICS_SET_CLR,
+				IPCLITE_TEST_START, 0);
 	for (int itr = 0; itr < test_params.num_itr; itr++) {
 		threads_started = 0;
 		threads_completed = 0;
@@ -677,12 +711,18 @@ static int global_atomics_test_set_clear(void)
 		if (is_selected_sender(IPCMEM_APPS)) {
 			threads_started++;
 			for (int i = 0; i < 512; ++i) {
-				index = alloc_index((int *)handle_ptr);
+				index = alloc_index((int *)handle_ptr, with_lock);
+				if (index >= NUM_HANDLES) {
+					pr_err("Index allocation failed for i=%d\n", i);
+					num_allocated = i;
+					break;
+				}
 				handle_data[i] = index;
 				handle_ptr->handle_data[index] = IPCMEM_APPS;
+				num_allocated = i+1;
 			}
 
-			for (int i = 0; i < 512; ++i) {
+			for (int i = 0; i < num_allocated; ++i) {
 				index = handle_data[i];
 				if (handle_ptr->handle_data[index] != IPCMEM_APPS) {
 					pr_err("Handle data has been overwritten.\n");
@@ -692,9 +732,11 @@ static int global_atomics_test_set_clear(void)
 				}
 			}
 
-			for (int i = 0; i < 512; ++i) {
+			for (int i = 0; i < num_allocated; ++i) {
 				index = handle_data[i];
-				clear_index((int *)handle_ptr, index);
+				ret = clear_index((int *)handle_ptr, index, with_lock);
+				if (ret)
+					fail = true;
 			}
 			if (fail)
 				pr_err("%d iteration failed\n", itr);
@@ -710,10 +752,11 @@ static int global_atomics_test_set_clear(void)
 		}
 	}
 	if (is_selected_sender(IPCMEM_APPS) && !fail)
-		pr_info("APPS - Global Atomics Set and Clear test passed\n");
+		pr_info("APPS - %s test passed\n", with_lock ?
+			"Global Lock" : "Global Atomics Set and Clear");
 exit:
-	macro = get_test_macro(GLOBAL_ATOMIC, 0, GLOBAL_ATOMICS_SET_CLR,
-						IPCLITE_TEST_DESTROY, 0);
+	macro = get_test_macro(test_case_selected, 0, GLOBAL_ATOMICS_SET_CLR,
+				IPCLITE_TEST_DESTROY, 0);
 	for (int host = 0; host < hosts_created; ++host) {
 		if (host == IPCMEM_APPS || !is_selected_sender(host))
 			continue;
@@ -734,7 +777,7 @@ static int global_atomics_test_wrapper(void *data_ptr)
 	msleep_interruptible(10);
 	result |= global_atomics_test(GLOBAL_ATOMICS_INC_DEC);
 	msleep_interruptible(10);
-	result |= global_atomics_test_set_clear();
+	result |= global_atomics_test_set_clear(false);
 	if (result != 0) {
 		pr_err("Global Atomics test failed\n");
 		ret = -IPCLITE_TEST_FAIL;
@@ -742,6 +785,21 @@ static int global_atomics_test_wrapper(void *data_ptr)
 		pr_info("Global Atomics test passed\n");
 		ret = 0;
 	}
+	complete(&test_done);
+	return ret;
+}
+
+static int global_lock_test_wrapper(void *data_ptr)
+{
+	int ret = 0;
+
+	*((int *)global_memory.virt_base) = 0;
+	ret = global_atomics_test_set_clear(true);
+	if (ret != 0) {
+		pr_err("Global Lock test failed\n");
+		ret = -IPCLITE_TEST_FAIL;
+	} else
+		pr_info("Global Lock test passed\n");
 	complete(&test_done);
 	return ret;
 }
@@ -952,6 +1010,9 @@ static void ipclite_test_set_test(void)
 		}
 		ret = thread_init(&m_thread, hw_mutex_test);
 		break;
+	case GLOBAL_LOCK:
+		ret = thread_init(&m_thread, global_lock_test_wrapper);
+		break;
 	default:
 		pr_err("Error: Wrong input provided\n");
 		return;
@@ -1105,7 +1166,7 @@ static ssize_t ipclite_test_params_write(struct kobject *kobj,
 	ipclite_test_set_senders();
 	if (test_case == DEBUG)
 		goto start;
-	if (test_case == GLOBAL_ATOMIC) {
+	if (test_case == GLOBAL_ATOMIC || test_case == GLOBAL_LOCK) {
 		ret = parse_param(&temp_buf, &test_params.num_itr);
 		if (ret != 0)
 			goto exit;
@@ -1261,6 +1322,17 @@ static void atomic_callback(int payload_info, int pass_fail_info, int client_id)
 	}
 }
 
+static void global_lock_callback(int payload_info, int pass_fail_info,
+					int start_stop_info, int client_id)
+{
+	if (pass_fail_info == IPCLITE_TEST_PASS) {
+		threads_completed++;
+		if (threads_completed == test_params.num_senders)
+			wake_up_interruptible(&thread_wq);
+	} else if (pass_fail_info == IPCLITE_TEST_FAIL)
+		pr_err("%s Global Lock test failed\n", core_name[client_id]);
+}
+
 static int ipclite_test_callback_fn(uint32_t client_id, int64_t msg, void *data)
 {
 	uint64_t header, test_info, t_id, payload_info,
@@ -1297,6 +1369,9 @@ static int ipclite_test_callback_fn(uint32_t client_id, int64_t msg, void *data)
 		break;
 	case GLOBAL_ATOMIC:
 		atomic_callback(payload_info, pass_fail_info, client_id);
+		break;
+	case GLOBAL_LOCK:
+		global_lock_callback(payload_info, pass_fail_info, start_stop_info, client_id);
 		break;
 	default:
 		pr_info("Wrong input given\n");
